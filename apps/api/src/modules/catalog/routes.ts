@@ -69,7 +69,7 @@ function publicProduct(p: Awaited<ReturnType<typeof findProduct>>, rs: Resolvers
     // shared / reseller / WordPress plans are ordered with a domain first, whichever way they're set up
     isHosting: isHostingProduct(p),
     freeDomain: p.freeDomain === "once" || p.freeDomain === "recurring" ? { type: p.freeDomain, cycles: p.freeDomainCycles, tlds: p.freeDomainTlds } : null,
-    allowIpSelection: p.allowIpSelection && p.provisioner !== "VIRTUALIZOR",
+    allowIpSelection: p.allowIpSelection,
     requireHostname: p.requireHostname,
     featured: p.featured,
     outOfStock: p.outOfStock || (p.stockControl && p.stockQty <= 0),
@@ -210,13 +210,15 @@ catalogRouter.get(
   }),
 );
 
+/** Free IPv4 addresses a signed-in customer can pick from (registered customers only). */
 catalogRouter.get(
   "/products/:key/ips",
+  requireClient,
   ah(async (req, res) => {
     const q = parse(z.object({ serverId: z.string().optional(), serverIds: z.string().max(2000).optional(), search: z.string().max(40).optional() }), req.query);
     const p = await prisma.product.findFirst({ where: { enabled: true, OR: [{ id: req.params.key }, { slug: req.params.key }] }, include: { servers: true } });
     if (!p) throw notFound("Product not found");
-    if (!p.allowIpSelection || p.provisioner === "VIRTUALIZOR") throw badRequest("This plan assigns IPs automatically");
+    if (!p.allowIpSelection) throw badRequest("This plan assigns IPs automatically");
     const allowed = p.servers.map((s) => s.serverId);
     // a location can have several masters: serverIds=a,b lists the free IPs of all of them
     const want = q.serverIds ? q.serverIds.split(",") : q.serverId ? [q.serverId] : null;
@@ -232,7 +234,7 @@ catalogRouter.post(
   ah(async (req, res) => {
     const { productId } = parse(z.object({ productId: z.string() }), req.body);
     const p = await prisma.product.findFirst({ where: { OR: [{ id: productId }, { slug: productId }], enabled: true }, include: { servers: true } });
-    if (!p || !p.allowIpSelection || p.provisioner === "VIRTUALIZOR") throw badRequest("This plan does not support IP selection");
+    if (!p || !p.allowIpSelection) throw badRequest("This plan does not support IP selection");
     const ip = await reserveIp({ ipId: req.params.ipId, userId: req.user!.id, serverIds: p.servers.map((s) => s.serverId) });
     res.json({ reservation: { ipId: ip.id, address: ip.address, serverId: ip.serverId, expiresAt: ip.reservedUntil } });
   }),

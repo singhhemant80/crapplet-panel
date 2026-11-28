@@ -81,6 +81,13 @@ export async function syncVirtualizorIps(server: Server) {
       await prisma.ipAddress.create({ data: { address, version: 4, subnetId, serverId: server.id, status, serviceId, notes } });
       created++;
     } else {
+      // a customer is holding this free IP while ordering: keep the hold
+      const held = status === "AVAILABLE" && existing.status === "RESERVED" && !!existing.reservedUntil && existing.reservedUntil > new Date();
+      if (held) {
+        await prisma.ipAddress.update({ where: { id: existing.id }, data: { subnetId: subnetId ?? existing.subnetId, serverId: server.id } });
+        available++;
+        continue;
+      }
       await prisma.ipAddress.update({
         where: { id: existing.id },
         data: {

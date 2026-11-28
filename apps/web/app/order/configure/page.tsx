@@ -112,7 +112,7 @@ function Configure() {
   const locOf = (sid: string) => locs.data?.locations?.find((l: any) => (l.serverIds ?? [l.serverId]).includes(sid));
   const locServers = (locOf(serverId)?.serverIds ?? [serverId]).join(",");
   useEffect(() => {
-    if (!p?.allowIpSelection || !serverId) return;
+    if (!p?.allowIpSelection || !serverId || me?.type !== "CLIENT") return;
     setIpsLoading(true);
     const t = setTimeout(() => {
       api(`/catalog/products/${p.slug}/ips?serverIds=${encodeURIComponent(locServers)}${search ? `&search=${encodeURIComponent(search)}` : ""}`)
@@ -121,7 +121,7 @@ function Configure() {
         .finally(() => setIpsLoading(false));
     }, 250);
     return () => clearTimeout(t);
-  }, [p?.slug, p?.allowIpSelection, locServers, search]);
+  }, [p?.slug, p?.allowIpSelection, locServers, search, me?.type]);
 
   useEffect(() => {
     if (countdown && countdown.s === 0 && reservation) {
@@ -337,7 +337,12 @@ function Configure() {
 
           {p.allowIpSelection && serverId && (
             <Step n={num("ip")} title="Choose your IPv4 address" sub="Optional — skip it and we'll assign one." action={reservation && countdown && <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-extrabold text-amber-700 ring-1 ring-amber-200"><Icon name="timer" className="text-[16px]" />held {countdown.label}</span>}>
-              {reservation ? (
+              {me?.type !== "CLIENT" ? (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-primary-tint p-4 ring-1 ring-[#e9d5ff]">
+                  <div className="flex items-center gap-3 text-sm"><Icon name="lock" className="text-primary-dark" /><span><b className="text-ink">Sign in to choose your IPv4 address.</b> <span className="text-mute">Picking an exact IP is for registered customers — or skip it and we'll assign one.</span></span></div>
+                  <Button size="sm" href={`/client/login?next=${encodeURIComponent(`/order/configure?product=${p.slug}`)}`} icon="login">Sign in</Button>
+                </div>
+              ) : reservation ? (
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-gradient-to-r from-primary-soft to-white p-4 ring-1 ring-[#e9d5ff]">
                   <div className="flex items-center gap-3">
                     <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary-dark text-white"><Icon name="lock" /></span>
@@ -348,6 +353,8 @@ function Configure() {
               ) : (
                 <p className="mb-4 text-sm text-mute">Pick any free address — it's held exclusively for you for 15 minutes while you check out. Or skip this and we'll assign one automatically.</p>
               )}
+              {me?.type === "CLIENT" && (
+                <>
               <Input value={search} onChange={(e) => setSearch(e.target.value.replace(/[^0-9.]/g, ""))} placeholder="Search e.g. 203.0.113.4" className="mb-4" />
               {ipsLoading ? <div className="flex justify-center py-8"><Spinner className="h-6 w-6 text-primary-dark" /></div> : !filtered.length ? <p className="py-6 text-center text-sm text-mute">No free addresses match.</p> : (
                 <div className="grid max-h-[300px] grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
@@ -362,7 +369,8 @@ function Configure() {
                   })}
                 </div>
               )}
-              {!me && <p className="mt-3 text-xs text-mute">You'll be asked to sign in or create an account to hold an IP.</p>}
+                </>
+              )}
             </Step>
           )}
 

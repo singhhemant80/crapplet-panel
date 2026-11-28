@@ -24,7 +24,7 @@ before(async () => {
   ids.a = (await mk("a")).id;
   ids.b = (await mk("b")).id;
   const g = await prisma.productGroup.findFirstOrThrow();
-  ids.p = (await prisma.product.create({ data: { name: "Loc VPS", slug: `loc-${RUN}`, type: "VPS_LINUX", provisioner: "VIRTUALIZOR", groupId: g.id, servers: { create: [{ serverId: ids.a }, { serverId: ids.b }] } } as never })).id;
+  ids.p = (await prisma.product.create({ data: { name: "Loc VPS", slug: `loc-${RUN}`, type: "VPS_LINUX", provisioner: "VIRTUALIZOR", groupId: g.id, allowIpSelection: true, servers: { create: [{ serverId: ids.a }, { serverId: ids.b }] } } as never })).id;
   await prisma.ipAddress.createMany({ data: [
     ...[1, 2].map((n) => ({ address: `${net}.${n}`, version: 4, serverId: ids.a, status: "AVAILABLE" as const })),
     ...[10, 11, 12, 13].map((n) => ({ address: `${net}.${n}`, version: 4, serverId: ids.b, status: "AVAILABLE" as const })),
@@ -45,4 +45,11 @@ test("two servers in the same location show as one", async () => {
   assert.equal(r.locations[0].freeIps, 6);
   assert.equal(r.locations[0].serverId, ids.b, "the server with the most free IPs takes the order");
   assert.deepEqual([...r.locations[0].serverIds].sort(), [ids.a, ids.b].sort());
+});
+
+test("choosing an IP is for signed-in customers only (Virtualizor plans too)", async () => {
+  const r = await fetch(`${base}/catalog/products/loc-${RUN}/ips`);
+  assert.equal(r.status, 401);
+  const prod = await fetch(`${base}/catalog/products/loc-${RUN}`).then((x) => x.json());
+  assert.equal(prod.product.allowIpSelection, true);
 });

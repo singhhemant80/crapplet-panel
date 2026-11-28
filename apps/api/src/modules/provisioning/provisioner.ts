@@ -376,6 +376,12 @@ async function virtualizorCreate(svc: FullService) {
   const ipCount = Math.max(1, p.ipv4Count);
   const ips: { id: string; address: string }[] = [];
   const ipNodes: string[] = [];
+  // the customer picked an IPv4 when ordering: ask Virtualizor for exactly that one, on a node of its pool
+  const picked = cfg.requestedIpId ? await prisma.ipAddress.findUnique({ where: { id: String(cfg.requestedIpId) }, include: { subnet: true } }) : null;
+  const pickedOk = !!picked && picked.serverId === server.id && !svc.remoteId && (picked.serviceId === null || picked.serviceId === svc.id) && !["BLOCKED", "QUARANTINED", "MAINTENANCE"].includes(picked.status);
+  if (picked && !pickedOk && !svc.remoteId) await log(svc.id, "create", true, `The IP the customer chose (${picked.address}) isn't free on this master any more — Virtualizor will assign one`);
+  let droppedPick = false;
+  if (pickedOk) ipNodes.push(...(picked!.subnet?.nodeIds ?? []).map(String));
   // release anything the panel had set aside for this order (from before IPs came only from Virtualizor)
   await prisma.ipAddress.updateMany({
     where: { OR: [{ serviceId: svc.id }, ...(svc.orderId ? [{ reservedOrderId: svc.orderId }] : [])], status: { in: ["RESERVED", "ALLOCATED"] }, serverId: server.id },
@@ -536,7 +542,7 @@ async function virtualizorCreate(svc: FullService) {
         }
         if (mc.planId) attempts.push({ label: "node's primary storage with the plan's sizes", diskMode: "scalar" });
         const virtMismatch = hints?.virts.length && !hints.virts.includes(virt) ? hints.virts : null;
-        const nodeIps: string[] = [];
+        const nodeIps: string[] = pickedOk && !droppedPick ? [picked!.address] : [];
         await log(svc.id, "create", true, `Placing VPS: ${n.reason} · ${attempts[0].label}${attempts.length > 2 ? ` (${attempts.length} ways to try)` : ""}`);
         const errs: string[] = [];
         for (const a of attempts) {
@@ -546,6 +552,21 @@ async function virtualizorCreate(svc: FullService) {
             await prisma.service.update({ where: { id: svc.id }, data: { node: String(n.serid) } });
             break;
           } catch (e) {
+            // the chosen IP was taken in Virtualizor meanwhile: build anyway with an IP Virtualizor picks
+            if (nodeIps.length && !droppedPick && /\bip\b|ips|address/i.test(short(e)) && !isStorageError(e)) {
+              droppedPick = true;
+              nodeIps.length = 0;
+              await log(svc.id, "create", true, `Virtualizor refused the chosen IP ${picked!.address} (${short(e)}) — letting it assign one`);
+              try {
+                vpsid = await createOrAdopt({ ...base, ips: [], numIps: ipCount, serverId: n.serid, storage: a.storage, diskMode: a.diskMode });
+                await prisma.service.update({ where: { id: svc.id }, data: { node: String(n.serid) } });
+                break;
+              } catch (e2) {
+                if (!isStorageError(e2)) throw e2;
+                errs.push(`${a.label}: ${short(e2)}`);
+                continue;
+              }
+            }
             if (!isStorageError(e)) throw e;
             errs.push(`${a.label}: ${short(e)}`);
           }

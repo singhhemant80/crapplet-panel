@@ -473,7 +473,7 @@ export class VirtualizorClient {
       rootpass: p.rootPass,
       osid: p.osId,
       ...(p.ips.length ? { ips: p.ips } : {}),
-      num_ips: p.ips.length || p.numIps || 1,
+      num_ips: Math.max(p.ips.length, p.numIps || 1),
       ...(p.diskMode === "plan" && p.planId
         ? {}
         : {
