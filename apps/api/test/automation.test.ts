@@ -110,3 +110,37 @@ test("scheduler runs once a day, after the set time", async () => {
   await updateSettings("automation", { enabled: false } as never);
   assert.deepEqual(await maybeRunScheduled(), { skipped: "disabled" });
 });
+
+test("a suspend is only shown as done once the server did it; a failed one is retried next run", async () => {
+  const { settleAutomationEvent, WAITING, processSuspensions } = await import("../src/jobs/billing");
+  const { runProvisionAction } = await import("../src/modules/provisioning/provisioner");
+  const ev = await prisma.automationEvent.findFirstOrThrow({ where: { action: "suspended", entityId: overdueSvc }, orderBy: { createdAt: "desc" } });
+  assert.ok(ev.message?.endsWith(WAITING), "queued, not yet confirmed");
+
+  // the job failed on the server → recorded as a failed action, not "suspended"
+  await settleAutomationEvent(ev.id, false, "Virtualizor timed out");
+  const failed = await prisma.automationEvent.findUniqueOrThrow({ where: { id: ev.id } });
+  assert.equal(failed.action, "error");
+  assert.match(failed.message ?? "", /Suspend didn't go through.*timed out/);
+
+  // the next run tries again (nothing blocks it for 20 hours any more)
+  const r = await processSuspensions(async (e) => (await prisma.automationEvent.create({ data: { ...e, success: e.success ?? true } })).id);
+  assert.equal(r.suspended, 1);
+
+  // the job runs (this service has no VPS linked: suspended in the panel, and logged)
+  await runProvisionAction(overdueSvc, "suspend", { reason: "Overdue invoice", notify: false });
+  assert.equal((await prisma.service.findUniqueOrThrow({ where: { id: overdueSvc } })).status, "SUSPENDED");
+  const ev2 = await prisma.automationEvent.findFirstOrThrow({ where: { action: "suspended", entityId: overdueSvc }, orderBy: { createdAt: "desc" } });
+  await settleAutomationEvent(ev2.id, true);
+  assert.equal((await prisma.automationEvent.findUniqueOrThrow({ where: { id: ev2.id } })).message?.endsWith(WAITING), false);
+});
+
+test("paid but still suspended (an unsuspend that never happened) is restored by the next run", async () => {
+  const { processSuspensions } = await import("../src/jobs/billing");
+  await prisma.invoice.update({ where: { id: overdueInv }, data: { status: "PAID", amountPaid: 100000, paidAt: new Date() } });
+  await prisma.service.update({ where: { id: overdueSvc }, data: { status: "SUSPENDED", suspendReason: "Overdue invoice X" } });
+  await prisma.automationEvent.deleteMany({ where: { action: "unsuspended", entityId: overdueSvc } });
+  const recs: string[] = [];
+  await processSuspensions(async (e) => { recs.push(e.action); const x = await prisma.automationEvent.create({ data: { ...e, success: e.success ?? true } }); return x.id; });
+  assert.ok(recs.includes("unsuspended"));
+});

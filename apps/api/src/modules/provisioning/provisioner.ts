@@ -701,7 +701,12 @@ async function runProvisionActionUnlocked(serviceId: string, action: ProvisionAc
       }
       case "suspend": {
         const reason = String(params.reason ?? "Suspended by administrator");
-        if (prov === "CPANEL") await cpanelSuspend(svc, reason);
+        // a VPS with no hypervisor link (imported / never built): suspend it in the panel, and say so
+        const unlinked = (prov === "PROXMOX" || prov === "VIRTUALIZOR") && (!svc.server || !svc.remoteId);
+        if (unlinked) await log(svc.id, action, true, "No VPS is linked to this service — suspended in the panel only (billing / client area). Link the VPS id to suspend it on the server too.");
+        if (unlinked) {
+          /* nothing to do on a hypervisor */
+        } else if (prov === "CPANEL") await cpanelSuspend(svc, reason);
         else if (prov === "PROXMOX") {
           const { server, remoteId, node } = requireRemote(svc);
           const c = proxmoxFor(server);

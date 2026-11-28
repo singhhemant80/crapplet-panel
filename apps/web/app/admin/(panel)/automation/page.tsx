@@ -150,6 +150,18 @@ function StatusTab({ data }: { data: any }) {
                         {e.user && <Link href={`/admin/clients/${e.user.id}`} className="text-xs text-mute hover:text-primary-dark">· {[e.user.firstName, e.user.lastName].filter(Boolean).join(" ") || e.user.email}</Link>}
                       </div>
                       {e.message && <div className={cx("mt-0.5 break-words text-xs", e.success ? "text-mute" : "font-semibold text-rose-600")}>{e.message}</div>}
+                      {e.serviceStatus && (() => {
+                        // what the service is now — flags a suspend / unsuspend that hasn't taken effect
+                        const want: Record<string, string[]> = { suspended: ["SUSPENDED", "TERMINATED", "CANCELLED"], unsuspended: ["ACTIVE", "TERMINATED", "CANCELLED"], terminated: ["TERMINATED", "CANCELLED"] };
+                        const waiting = /waiting for the server$/.test(e.message ?? "");
+                        const off = want[e.action] && !want[e.action].includes(e.serviceStatus);
+                        return (
+                          <div className={cx("mt-1 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-bold", off ? (waiting ? "bg-amber-50 text-amber-700" : "bg-rose-50 text-rose-700") : "bg-slate-100 text-slate-600")}>
+                            <Icon name={off ? (waiting ? "hourglass_top" : "error") : "check"} className="text-[13px]" />
+                            Service is {String(e.serviceStatus).toLowerCase()} now{off ? (waiting ? " — the server hasn't done it yet" : " — didn't take effect") : ""}
+                          </div>
+                        );
+                      })()}
                     </div>
                     <span className="shrink-0 text-xs text-mute">{new Date(e.createdAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</span>
                   </li>

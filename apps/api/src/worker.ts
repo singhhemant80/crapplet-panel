@@ -23,6 +23,7 @@ import { prisma } from "./db";
 import { executeMigrationRun } from "./modules/migration/service";
 import { clearStaleServiceLocks, reconcileProvisioning } from "./modules/provisioning/reconcile";
 import { reconcileOrderStatuses } from "./modules/orders/status";
+import { settleAutomationEvent } from "./jobs/billing";
 
 const connection = bullConnection();
 
@@ -37,7 +38,11 @@ const provisioning = new Worker<ProvisionJob>(
       save: (values: Record<string, unknown>) => job.updateData({ ...job.data, memo: values } as never),
     };
     await memo.save(memo.values).catch(() => undefined);
-    return withJobMemo(memo, () => runProvisionAction(job.data.serviceId, job.data.action, job.data.params ?? {}));
+    const r = await withJobMemo(memo, () => runProvisionAction(job.data.serviceId, job.data.action, job.data.params ?? {}));
+    // a suspend / terminate the daily automation queued: confirm it in Admin → Automation
+    const ev = (job.data.params as { autoEventId?: string } | undefined)?.autoEventId;
+    if (ev) await settleAutomationEvent(ev, true).catch(() => undefined);
+    return r;
   },
   // short lock, renewed automatically while a job runs: a run killed by a restart is picked up again
   // within about a minute instead of looking "active" for half an hour
@@ -46,6 +51,9 @@ const provisioning = new Worker<ProvisionJob>(
 provisioning.on("failed", async (job, err) => {
   if (!job) return;
   console.error(`[provisioning] ${job.name} ${job.data.serviceId} failed (attempt ${job.attemptsMade}/${job.opts.attempts}):`, err.message);
+  const final = job.attemptsMade >= (job.opts.attempts ?? 1) || (err as { retryable?: boolean }).retryable === false;
+  const ev = (job.data.params as { autoEventId?: string } | undefined)?.autoEventId;
+  if (ev && final) await settleAutomationEvent(ev, false, err.message).catch(() => undefined);
   if (job.data.action === "create" && job.attemptsMade >= (job.opts.attempts ?? 1)) {
     const svc = await prisma.service.findUnique({ where: { id: job.data.serviceId } });
     if (svc && svc.status !== "ACTIVE" && svc.status !== "FAILED") await markCreateFailed(svc.id, err.message);

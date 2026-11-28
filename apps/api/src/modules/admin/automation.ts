@@ -69,7 +69,10 @@ adminAutomation.get(
     const [items, total] = await Promise.all([prisma.automationEvent.findMany({ where, orderBy: { createdAt: "desc" }, skip: (q.page - 1) * take, take }), prisma.automationEvent.count({ where })]);
     const users = await prisma.user.findMany({ where: { id: { in: [...new Set(items.map((i) => i.userId).filter(Boolean) as string[])] } }, select: { id: true, email: true, firstName: true, lastName: true } });
     const u = new Map(users.map((x) => [x.id, x]));
-    res.json({ items: items.map((i) => ({ ...i, user: i.userId ? u.get(i.userId) ?? null : null })), total, page: q.page, pages: Math.max(1, Math.ceil(total / take)) });
+    // the service's state now, so a "suspended" that didn't stick is visible at a glance
+    const svcIds = [...new Set(items.filter((i) => i.entity === "service" && i.entityId).map((i) => i.entityId!))];
+    const svcs = new Map((await prisma.service.findMany({ where: { id: { in: svcIds } }, select: { id: true, status: true } })).map((x) => [x.id, x.status]));
+    res.json({ items: items.map((i) => ({ ...i, user: i.userId ? u.get(i.userId) ?? null : null, serviceStatus: i.entity === "service" && i.entityId ? svcs.get(i.entityId) ?? null : null })), total, page: q.page, pages: Math.max(1, Math.ceil(total / take)) });
   }),
 );
 

@@ -34,11 +34,13 @@ export interface AutomationEventInput {
   success?: boolean;
   message?: string;
 }
-export type Recorder = (e: AutomationEventInput) => Promise<void>;
+/** records one event; returns its id when it was saved */
+export type Recorder = (e: AutomationEventInput) => Promise<string | void>;
 
 /** Records outside a run (e.g. unsuspend on payment) still count toward the day. */
 export const recordEvent: Recorder = async (e) => {
-  await prisma.automationEvent.create({ data: { ...e, success: e.success ?? true } }).catch((err) => console.error("[automation] record failed", err));
+  const ev = await prisma.automationEvent.create({ data: { ...e, success: e.success ?? true } }).catch((err) => console.error("[automation] record failed", err));
+  return ev ? ev.id : undefined;
 };
 const noop: Recorder = async () => {};
 
@@ -174,14 +176,48 @@ export async function applyLateFees(rec: Recorder = noop) {
   return added;
 }
 
-/** The automation already queued this action for the service in the last 20 hours. */
+/** The automation already queued this action for the service in the last 20 hours (and it hasn't failed). */
 const queuedRecently = async (action: string, serviceId: string) =>
   (await prisma.automationEvent.count({ where: { action, entityId: serviceId, success: true, createdAt: { gt: new Date(Date.now() - 20 * 3600_000) } } })) > 0;
+
+/** Suspensions / terminations are recorded when queued and confirmed when the server has done them. */
+export const WAITING = " · waiting for the server";
+
+/**
+ * Called by the worker when a suspend / terminate job the automation queued has finished.
+ * ok: the event keeps its place in "Services suspended"; failed: it becomes a failed action, so the
+ * service is tried again on the next run — Automation never shows a service suspended that isn't.
+ */
+export async function settleAutomationEvent(eventId: string, ok: boolean, error?: string) {
+  const ev = await prisma.automationEvent.findUnique({ where: { id: eventId } });
+  if (!ev) return;
+  const base = (ev.message ?? "").replace(WAITING, "");
+  if (ok) await prisma.automationEvent.update({ where: { id: eventId }, data: { message: base, success: true } });
+  else await prisma.automationEvent.update({ where: { id: eventId }, data: { action: "error", success: false, message: `${ev.action === "terminated" ? "Terminate" : ev.action === "unsuspended" ? "Unsuspend" : "Suspend"} didn't go through (${base}): ${String(error ?? "unknown error").slice(0, 300)}` } });
+}
+
+/**
+ * Queued suspend / terminate jobs that never reported back (worker stopped, job lost) and whose service
+ * still isn't in the new state: turn them into failed actions so this run tries again.
+ */
+async function settleStale(rec: Recorder) {
+  const stale = await prisma.automationEvent.findMany({ where: { action: { in: ["suspended", "terminated", "unsuspended"] }, success: true, message: { endsWith: WAITING }, createdAt: { lt: new Date(Date.now() - 2 * 3600_000), gt: new Date(Date.now() - 7 * 86400_000) } } });
+  for (const ev of stale) {
+    const svc = ev.entityId ? await prisma.service.findUnique({ where: { id: ev.entityId }, select: { status: true } }) : null;
+    const want = ev.action === "suspended" ? ["SUSPENDED", "TERMINATED", "CANCELLED"] : ev.action === "unsuspended" ? ["ACTIVE"] : ["TERMINATED", "CANCELLED"];
+    if (svc && want.includes(svc.status)) await settleAutomationEvent(ev.id, true);
+    else {
+      await settleAutomationEvent(ev.id, false, "the job never finished — is the worker running?");
+      void rec;
+    }
+  }
+}
 
 export async function processSuspensions(rec: Recorder = noop) {
   const a = (await getSettings()).automation;
   let suspended = 0,
     terminated = 0;
+  await settleStale(rec);
   if (a.autoSuspend) {
     const cutoff = addDays(new Date(), -a.suspendDaysAfterDue);
     const overdue = await prisma.invoiceItem.findMany({
@@ -198,11 +234,25 @@ export async function processSuspensions(rec: Recorder = noop) {
       const reason = `Overdue invoice ${invNo(item.invoice)}`;
       try {
         await prisma.service.update({ where: { id: svc.id }, data: { suspendReason: reason } });
-        await enqueueProvision({ serviceId: svc.id, action: "suspend", params: { reason, notify: a.suspendEmail } });
+        const ev = await rec({ action: "suspended", entity: "service", entityId: svc.id, userId: svc.userId, label: svc.hostname ?? svc.product.name, message: reason + WAITING });
+        await enqueueProvision({ serviceId: svc.id, action: "suspend", params: { reason, notify: a.suspendEmail, autoEventId: ev ?? undefined } });
         suspended++;
-        await rec({ action: "suspended", entity: "service", entityId: svc.id, userId: svc.userId, label: svc.hostname ?? svc.product.name, message: reason });
       } catch (e) {
         await rec({ action: "error", entity: "service", entityId: svc.id, userId: svc.userId, label: svc.hostname ?? svc.product.name, success: false, message: `Suspend: ${(e as Error).message}` });
+      }
+    }
+  }
+  // paid since, but still suspended for an overdue invoice (an unsuspend that never went through): restore
+  {
+    const stuck = await prisma.service.findMany({ where: { status: "SUSPENDED", suspendReason: { startsWith: "Overdue" } }, select: { id: true, userId: true, hostname: true, product: { select: { name: true } } } });
+    for (const svc of stuck) {
+      const overdue = await prisma.invoiceItem.count({ where: { relId: svc.id, type: "SERVICE", invoice: { status: "UNPAID", dueDate: { lt: new Date() } } } });
+      if (overdue || (await queuedRecently("unsuspended", svc.id))) continue;
+      try {
+        const ev = await rec({ action: "unsuspended", entity: "service", entityId: svc.id, userId: svc.userId, label: svc.hostname ?? svc.product.name, message: "Nothing overdue any more" + WAITING });
+        await enqueueProvision({ serviceId: svc.id, action: "unsuspend", params: { notify: a.unsuspendEmail, autoEventId: ev ?? undefined } });
+      } catch (e) {
+        await rec({ action: "error", entity: "service", entityId: svc.id, userId: svc.userId, label: svc.hostname ?? svc.product.name, success: false, message: `Unsuspend: ${(e as Error).message}` });
       }
     }
   }
@@ -227,10 +277,10 @@ export async function processSuspensions(rec: Recorder = noop) {
         continue;
       }
       try {
-        await enqueueProvision({ serviceId: svc.id, action: "terminate", params: { reason: `Non-payment — unpaid since ${svc.nextDueDate ? svc.nextDueDate.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }) : "the due date"}`, notify: a.terminateEmail } });
+        const ev = await rec({ action: "terminated", entity: "service", entityId: svc.id, userId: svc.userId, label: svc.hostname ?? svc.product.name, message: `Non-payment of ${invNo(item.invoice)}` + WAITING });
+        await enqueueProvision({ serviceId: svc.id, action: "terminate", params: { reason: `Non-payment — unpaid since ${svc.nextDueDate ? svc.nextDueDate.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }) : "the due date"}`, notify: a.terminateEmail, autoEventId: ev ?? undefined } });
         if (item.invoice.amountPaid === 0) await cancelInvoice(item.invoice.id, "Service terminated for non-payment").catch(() => undefined);
         terminated++;
-        await rec({ action: "terminated", entity: "service", entityId: svc.id, userId: svc.userId, label: svc.hostname ?? svc.product.name, message: `Non-payment of ${invNo(item.invoice)}` });
       } catch (e) {
         await rec({ action: "error", entity: "service", entityId: svc.id, userId: svc.userId, label: svc.hostname ?? svc.product.name, success: false, message: `Terminate: ${(e as Error).message}` });
       }
@@ -343,7 +393,8 @@ export async function runAutomation(opts: { trigger: "schedule" | "manual"; acto
   const counts: Record<string, number> = {};
   const rec: Recorder = async (e) => {
     counts[e.action] = (counts[e.action] ?? 0) + 1;
-    await prisma.automationEvent.create({ data: { ...e, success: e.success ?? true, runId: run.id } }).catch((err) => console.error("[automation] record failed", err));
+    const ev = await prisma.automationEvent.create({ data: { ...e, success: e.success ?? true, runId: run.id } }).catch((err) => console.error("[automation] record failed", err));
+    return ev ? ev.id : undefined;
   };
   const step = async <T>(name: string, fn: () => Promise<T>) => {
     try {
