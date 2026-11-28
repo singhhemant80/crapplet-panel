@@ -191,24 +191,36 @@ catalogRouter.get(
   ah(async (req, res) => {
     const p = await prisma.product.findFirst({ where: { enabled: true, OR: [{ id: req.params.key }, { slug: req.params.key }] }, include: { servers: { include: { server: { include: { location: true } } } } } });
     if (!p) throw notFound("Product not found");
-    const out = [];
+    // one entry per location: several masters in the same data centre show once; the order goes to
+    // the one there with the most free IPv4 (staff placement rules still apply when it's built)
+    const byLoc = new Map<string, { serverId: string; serverIds: string[]; name: string; code: string | null; country: string; freeIps: number; best: number }>();
     for (const { server } of p.servers.filter((s) => s.server.enabled)) {
       const free = await prisma.ipAddress.count({ where: { serverId: server.id, version: 4, serviceId: null, OR: [{ status: "AVAILABLE" }, { status: "RESERVED", reservedUntil: { lt: new Date() } }] } });
-      out.push({ serverId: server.id, name: server.location?.name ?? server.name, code: server.location?.code ?? null, country: server.location?.country ?? "IN", freeIps: free });
+      const name = server.location?.name ?? server.name;
+      const key = server.locationId ?? `name:${name.trim().toLowerCase()}`;
+      const cur = byLoc.get(key);
+      if (!cur) byLoc.set(key, { serverId: server.id, serverIds: [server.id], name, code: server.location?.code ?? null, country: server.location?.country ?? "IN", freeIps: free, best: free });
+      else {
+        cur.serverIds.push(server.id);
+        cur.freeIps += free;
+        if (free > cur.best) Object.assign(cur, { serverId: server.id, best: free });
+      }
     }
-    res.json({ locations: out });
+    res.json({ locations: [...byLoc.values()].map(({ best: _b, ...l }) => l) });
   }),
 );
 
 catalogRouter.get(
   "/products/:key/ips",
   ah(async (req, res) => {
-    const q = parse(z.object({ serverId: z.string().optional(), search: z.string().max(40).optional() }), req.query);
+    const q = parse(z.object({ serverId: z.string().optional(), serverIds: z.string().max(2000).optional(), search: z.string().max(40).optional() }), req.query);
     const p = await prisma.product.findFirst({ where: { enabled: true, OR: [{ id: req.params.key }, { slug: req.params.key }] }, include: { servers: true } });
     if (!p) throw notFound("Product not found");
     if (!p.allowIpSelection || p.provisioner === "VIRTUALIZOR") throw badRequest("This plan assigns IPs automatically");
     const allowed = p.servers.map((s) => s.serverId);
-    const serverIds = q.serverId ? allowed.filter((id) => id === q.serverId) : allowed;
+    // a location can have several masters: serverIds=a,b lists the free IPs of all of them
+    const want = q.serverIds ? q.serverIds.split(",") : q.serverId ? [q.serverId] : null;
+    const serverIds = want ? allowed.filter((id) => want.includes(id)) : allowed;
     const ips = await listAvailableIps({ serverIds, search: q.search, limit: 256 });
     res.json({ ips });
   }),

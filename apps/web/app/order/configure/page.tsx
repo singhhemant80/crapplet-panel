@@ -108,17 +108,20 @@ function Configure() {
     if (locs.data?.locations?.length && !serverId) setServerId(locs.data.locations[0].serverId);
   }, [locs.data, serverId]);
 
+  // the location the chosen server belongs to (a location can group several servers)
+  const locOf = (sid: string) => locs.data?.locations?.find((l: any) => (l.serverIds ?? [l.serverId]).includes(sid));
+  const locServers = (locOf(serverId)?.serverIds ?? [serverId]).join(",");
   useEffect(() => {
     if (!p?.allowIpSelection || !serverId) return;
     setIpsLoading(true);
     const t = setTimeout(() => {
-      api(`/catalog/products/${p.slug}/ips?serverId=${serverId}${search ? `&search=${encodeURIComponent(search)}` : ""}`)
+      api(`/catalog/products/${p.slug}/ips?serverIds=${encodeURIComponent(locServers)}${search ? `&search=${encodeURIComponent(search)}` : ""}`)
         .then((r) => setIps(r.ips))
         .catch(() => setIps([]))
         .finally(() => setIpsLoading(false));
     }, 250);
     return () => clearTimeout(t);
-  }, [p?.slug, p?.allowIpSelection, serverId, search]);
+  }, [p?.slug, p?.allowIpSelection, locServers, search]);
 
   useEffect(() => {
     if (countdown && countdown.s === 0 && reservation) {
@@ -187,7 +190,9 @@ function Configure() {
     try {
       if (reservation && reservation.ipId !== ip.id) await api(`/catalog/ips/${reservation.ipId}/reserve`, { method: "DELETE" }).catch(() => {});
       const r = await api(`/catalog/ips/${ip.id}/reserve`, { body: { productId: p.slug } });
-      const res = { ...r.reservation, serverId };
+      // the IP picked decides which of the location's servers builds the VPS
+      const res = { ...r.reservation, serverId: r.reservation.serverId ?? serverId };
+      if (res.serverId && res.serverId !== serverId) setServerId(res.serverId);
       setReservation(res);
       sessionStorage.setItem(`cc_pick_${p.slug}`, JSON.stringify(res));
       toast.success(`${ip.address} is held for you for 15 minutes`);
@@ -208,7 +213,7 @@ function Configure() {
     if (p.isColo && p.colo?.rackUnits && units > p.colo.rackUnits) return toast.error(`This plan includes ${p.colo.rackUnits}U of rack space — your equipment is ${units}U`);
     if (p.isColo && hostname && !/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/i.test(hostname)) return toast.error("The server name can only use letters, numbers, dots and dashes");
     if (!p.isHosting && !p.isColo && p.requireHostname && !/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i.test(hostname)) return toast.error("Enter a valid hostname like server1.example.com");
-    const loc = locs.data?.locations.find((l: any) => l.serverId === serverId);
+    const loc = locOf(serverId);
     const key = `${p.id}-${Date.now()}`;
     const item: CartItem = {
       key,
@@ -245,7 +250,7 @@ function Configure() {
   let seed: DomainChoice | null = dom;
   if (!seed) try { seed = JSON.parse(sessionStorage.getItem(`cc_dom_seed_${p.slug}`) ?? "null"); } catch { /* ignore */ }
   const num = (k: string) => order.indexOf(k) + 1;
-  const loc = locs.data?.locations.find((l: any) => l.serverId === serverId);
+  const loc = locOf(serverId);
   const osName = p.osTemplates.find((o: any) => o.id === os)?.name;
   const gst = currency === "INR" ? Math.round(total * 0.18) : 0;
   return (
@@ -320,7 +325,7 @@ function Configure() {
               {!locs.data ? <Loading /> : !locs.data.locations.length ? <Alert tone="warn">No locations available for this plan right now.</Alert> : (
                 <div className="grid gap-3 sm:grid-cols-2">
                   {locs.data.locations.map((l: any) => (
-                    <button key={l.serverId} onClick={() => { setServerId(l.serverId); if (reservation) { api(`/catalog/ips/${reservation.ipId}/reserve`, { method: "DELETE" }).catch(() => {}); setReservation(null); } }} className={cx("flex items-center gap-3 rounded-xl border p-4 text-left", serverId === l.serverId ? "border-primary bg-primary-tint ring-2 ring-primary/20" : "border-line bg-white")}>
+                    <button key={l.serverId} onClick={() => { if ((l.serverIds ?? [l.serverId]).includes(serverId)) return; setServerId(l.serverId); if (reservation) { api(`/catalog/ips/${reservation.ipId}/reserve`, { method: "DELETE" }).catch(() => {}); setReservation(null); } }} className={cx("flex items-center gap-3 rounded-xl border p-4 text-left", (l.serverIds ?? [l.serverId]).includes(serverId) ? "border-primary bg-primary-tint ring-2 ring-primary/20" : "border-line bg-white")}>
                       <span className="text-2xl">{l.country === "IN" ? "🇮🇳" : "🌐"}</span>
                       <div><div className="font-bold text-ink">{l.name}</div><div className="text-xs text-mute">{l.freeIps} IPv4 addresses available</div></div>
                     </button>
