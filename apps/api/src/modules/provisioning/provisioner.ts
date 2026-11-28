@@ -1086,8 +1086,11 @@ export async function replaceVirtualizorIps(serviceId: string, newIps?: string[]
   if (svc.product.provisioner !== "VIRTUALIZOR" || !svc.server || !svc.remoteId) throw new ProvisionError("This service has no Virtualizor VPS yet", false);
   const client = virtualizorFor(svc.server);
   const before = await client.vpsIps(svc.remoteId).catch(() => [] as string[]);
-  await client.replaceIps(svc.remoteId, newIps);
-  const after = await client.vpsIps(svc.remoteId).catch(() => [] as string[]);
+  // IPs staff blocked / quarantined in IP Management, or the IP sync saw locked, are never handed out either
+  const panelBlocked = (await prisma.ipAddress.findMany({ where: { serverId: svc.server.id, status: { in: ["BLOCKED", "QUARANTINED", "MAINTENANCE"] }, serviceId: null }, select: { address: true } })).map((i) => i.address);
+  await client.replaceIps(svc.remoteId, newIps, panelBlocked);
+  // fresh read: the guard's kept answer is from before the change
+  const after = await client.fresher().vpsIps(svc.remoteId).catch(() => [] as string[]);
   if (after.length) await recordServiceIps(svc.id, svc.server.id, after, "CHANGE_IP", { actorId, note: newIps?.length ? "Chosen IPs" : "New IPs from the pool" });
   void import("./virtualizor-ips").then((m) => m.syncVirtualizorIps(svc.server!)).catch(() => null);
   await log(svc.id, "change_ip", true, `IPs changed in Virtualizor: ${before.join(", ") || "none"} → ${after.join(", ") || "?"}`);

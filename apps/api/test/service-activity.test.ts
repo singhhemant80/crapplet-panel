@@ -89,4 +89,25 @@ test("change IP: never picks locked IPs or IPs of a locked pool", async () => {
     throw new Error("should not post");
   };
   await assert.rejects(c.replaceIps("5"), /locked in Virtualizor/);
+
+  // other names Virtualizor uses for a lock, IPs the panel blocked, and a chosen locked IP
+  (c as any).call = async (act: string, _q: any, post?: any) => {
+    if (act === "editvs" && post) { posted = post; return {}; }
+    if (act === "editvs") return { vps: { vpsid: "5", hostname: "h", ips: { 1: "10.0.0.1" } }, ips: [{ ip: "10.0.0.6" }, { ip: "10.0.0.7" }, { ip: "10.0.0.8" }] };
+    if (act === "ippool") return { ippools: { 8: { ippid: "8" } } };
+    if (act === "ips") return { ips: { a: { ip: "10.0.0.6", ippid: "8", ip_locked: "yes" } } };
+    throw new Error(`unexpected ${act}`);
+  };
+  assert.deepEqual(await c.replaceIps("5", undefined, ["10.0.0.7"]), ["10.0.0.8"]);
+  await assert.rejects(c.replaceIps("5", ["10.0.0.6"]), /locked in Virtualizor/);
+
+  // can't read the lock list: nothing is changed
+  posted = null;
+  (c as any).call = async (act: string, _q: any, post?: any) => {
+    if (act === "editvs" && post) { posted = post; return {}; }
+    if (act === "editvs") return { vps: { vpsid: "5", hostname: "h", ips: { 1: "10.0.0.1" } }, ips: [{ ip: "10.0.0.8" }] };
+    throw new Error("Virtualizor timed out");
+  };
+  await assert.rejects(c.replaceIps("5"), /Couldn't read which IPs are locked/);
+  assert.equal(posted, null);
 });

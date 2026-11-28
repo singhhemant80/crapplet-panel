@@ -75,8 +75,9 @@ export class VirtualizorClient {
     ({ agent: this.agent, slowAgent: this.slowAgent } = poolFor(creds));
   }
   /** same master, but reads ask Virtualizor again instead of using kept answers */
-  fresher() {
-    return new VirtualizorClient(this.creds, true);
+  fresher(): VirtualizorClient {
+    // a copy of this client (same connections) with fresh reads
+    return Object.assign(Object.create(Object.getPrototypeOf(this)), this, { fresh: true });
   }
 
   private url(act: string, query: Record<string, string | number | undefined> = {}, port = this.creds.port) {
@@ -266,14 +267,24 @@ export class VirtualizorClient {
    * from the edit form, swap the ips list, post it back with editvps=1. With no list given, the same
    * number of free IPs from Virtualizor's own pools for that node are used.
    */
-  async replaceIps(vpsid: string, newIps?: string[]): Promise<string[]> {
+  /** exclude: IPs the panel itself knows must not be used (blocked / quarantined in IP Management) */
+  async replaceIps(vpsid: string, newIps?: string[], exclude: Iterable<string> = []): Promise<string[]> {
     const form = await this.call<{ vps?: Record<string, unknown>; ips?: Record<string, { ip?: string }> | { ip?: string }[] }>("editvs", { vpsid });
     const vps = form.vps;
     if (!vps) throw new VirtualizorError(`Virtualizor didn't return VPS ${vpsid} for editing`, form);
     const current = Object.values((vps.ips ?? {}) as Record<string, string>).map(String).filter((ip) => /^\d+\.\d+\.\d+\.\d+$/.test(ip));
     const offered = (Array.isArray(form.ips) ? form.ips : Object.values(form.ips ?? {})).map((x) => String(x?.ip ?? "")).filter((ip) => /^\d+\.\d+\.\d+\.\d+$/.test(ip));
-    // the edit form lists every unassigned IP of the node's pools, locked ones included — never hand those out
-    const locked = newIps?.length ? new Set<string>() : await this.lockedIps().catch(() => new Set<string>());
+    // the edit form lists every unassigned IP of the node's pools, locked ones included — never hand those
+    // out. If Virtualizor can't say which are locked, stop rather than risk giving away a locked IP.
+    let locked: Set<string>;
+    try {
+      locked = await this.lockedIps();
+    } catch (e) {
+      throw new VirtualizorError(`Couldn't read which IPs are locked in Virtualizor (${(e as Error).message}) — IP not changed, try again in a minute`);
+    }
+    for (const ip of exclude) locked.add(ip);
+    const lockedPicked = (newIps ?? []).filter((ip) => locked.has(ip));
+    if (lockedPicked.length) throw new VirtualizorError(`${lockedPicked.join(", ")} ${lockedPicked.length > 1 ? "are" : "is"} locked in Virtualizor — choose another IP`);
     const free = offered.filter((ip) => !locked.has(ip));
     const want = newIps?.length ? newIps : free.filter((ip) => !current.includes(ip)).slice(0, Math.max(1, current.length));
     if (!want.length) throw new VirtualizorError(offered.length ? `All ${offered.length} free IPs of this VPS's node are locked in Virtualizor — unlock some, or add IPs to an unlocked pool` : "Virtualizor has no free IPs for this VPS's node", form);
@@ -360,20 +371,21 @@ export class VirtualizorClient {
     return this.call<{ usage?: Record<string, any>; info?: Record<string, any> }>("manageserver", { changeserid: serid });
   }
   /** IPs that must not be handed out: locked IPs, and every IP of a locked / disabled pool. */
+  /**
+   * Every IP that's locked in Virtualizor: locked one by one, or in a locked / disabled IP pool.
+   * Always asks Virtualizor afresh (a lock made a minute ago counts) and throws if it can't tell —
+   * callers must not hand out IPs when the lock list is unknown.
+   */
   async lockedIps(): Promise<Set<string>> {
-    const yes = (v: unknown) => v === true || v === 1 || String(v) === "1" || String(v).toLowerCase() === "yes";
-    const pools = await this.ipPools().catch(() => ({ ippools: {} as Record<string, Record<string, unknown>> }));
-    const lockedPools = new Set(
-      Object.entries(pools.ippools ?? {})
-        .filter(([, p]) => yes(p.locked) || yes(p.lock) || yes(p.is_locked) || yes(p.disabled) || yes(p.suspended))
-        .map(([id, p]) => String(p.ippid ?? id)),
-    );
+    const c = this.fresher();
+    const pools = await c.ipPools();
+    const lockedPools = lockedPoolIds(pools.ippools ?? {});
     const out = new Set<string>();
     for (let page = 1; page <= 50; page++) {
-      const list = Object.values((await this.ips(page, 1000)).ips ?? {});
+      const list = Object.values((await c.ips(page, 1000)).ips ?? {});
       for (const row of list) {
         const ip = String(row.ip ?? row.ipaddress ?? "").trim();
-        if (ip && (yes(row.locked) || lockedPools.has(String(row.ippid ?? "")))) out.add(ip);
+        if (ip && isLockedIpRow(row, lockedPools)) out.add(ip);
       }
       if (list.length < 1000) break;
     }
@@ -768,4 +780,21 @@ export function pickVps(r: { vs?: Record<string, Record<string, unknown>> | null
   if (hit) return hit;
   if (rows.length === 1 && rows[0] && rows[0].vpsid === undefined && rows[0].vps_id === undefined) return rows[0];
   return null;
+}
+
+
+const truthy = (v: unknown) => v === true || v === 1 || ["1", "yes", "true", "locked", "on"].includes(String(v ?? "").trim().toLowerCase());
+/** Virtualizor marks locks under a few names depending on version: locked, lock, is_locked, ip_locked … */
+const lockFlag = (row: Record<string, unknown>) => Object.entries(row).some(([k, v]) => /lock/i.test(k) && truthy(v));
+/** ids of IP pools that are locked, disabled or suspended */
+export function lockedPoolIds(pools: Record<string, Record<string, unknown>>): Set<string> {
+  return new Set(
+    Object.entries(pools)
+      .filter(([, p]) => lockFlag(p) || truthy(p.disabled) || truthy(p.suspended))
+      .map(([id, p]) => String(p.ippid ?? id)),
+  );
+}
+/** an IP row is locked on its own or through its pool */
+export function isLockedIpRow(row: Record<string, unknown>, lockedPools: Set<string>) {
+  return lockFlag(row) || lockedPools.has(String(row.ippid ?? ""));
 }

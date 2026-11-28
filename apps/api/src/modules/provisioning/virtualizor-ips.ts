@@ -1,5 +1,6 @@
 import { prisma, type Server } from "../../db";
 import { virtualizorFor } from "./provisioner";
+import { isLockedIpRow, lockedPoolIds } from "./virtualizor";
 
 const ipToInt = (ip: string) => ip.split(".").reduce((a, o) => (a << 8) + Number(o), 0) >>> 0;
 const intToIp = (n: number) => [24, 16, 8, 0].map((s) => (n >>> s) & 255).join(".");
@@ -23,12 +24,13 @@ const list = (v: unknown): string[] =>
  * the only source of truth — the panel never assigns these IPs itself:
  *  - each pool becomes an IpSubnet (linked to the nodes it's attached to)
  *  - free IPs → AVAILABLE; IPs on one of our VPSes → ALLOCATED to that service; on another VPS or
- *    locked → BLOCKED
+ *    locked (on its own or through a locked / disabled pool) → BLOCKED
  *  - IPs/ranges the panel holds for this master that Virtualizor doesn't have are removed
  */
 export async function syncVirtualizorIps(server: Server) {
   const c = virtualizorFor(server);
   const poolsRaw = (await c.ipPools()).ippools ?? {};
+  const lockedPools = lockedPoolIds(poolsRaw as Record<string, Record<string, unknown>>);
   const pools = Object.entries(poolsRaw).map(([k, p]) => ({
     ippid: Number(p.ippid ?? k),
     name: String(p.ippool_name ?? p.name ?? `Pool ${k}`),
@@ -70,7 +72,7 @@ export async function syncVirtualizorIps(server: Server) {
     if (!isV4(address)) continue;
     seen.add(address);
     const vpsid = String(ip.vpsid ?? "0");
-    const locked = String(ip.locked ?? "0") === "1";
+    const locked = isLockedIpRow(ip as Record<string, unknown>, lockedPools);
     const subnetId = subnetByPool.get(Number(ip.ippid)) ?? null;
     const serviceId = vpsid !== "0" ? ourVps.get(vpsid) ?? null : null;
     const status = locked ? "BLOCKED" : vpsid !== "0" ? (serviceId ? "ALLOCATED" : "BLOCKED") : "AVAILABLE";
