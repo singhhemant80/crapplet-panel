@@ -1,3 +1,4 @@
+import { customersChooseIp } from "../../lib/settings";
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../../db";
@@ -12,7 +13,10 @@ import { BASE_CURRENCY, jsonPrice, listCurrencies, priceResolver } from "../../l
 
 type Resolvers = Awaited<ReturnType<typeof priceResolver>>[];
 /** one price resolver per currency the shop bills in */
+/** staff's master switch for customers choosing their IPv4 (refreshed with every catalogue answer) */
+let chooseIpOn = true;
 async function resolvers(): Promise<Resolvers> {
+  chooseIpOn = await customersChooseIp();
   const cur = (await listCurrencies()).filter((c) => c.enabled || c.code === BASE_CURRENCY);
   return Promise.all(cur.map((c) => priceResolver(c.code)));
 }
@@ -69,7 +73,7 @@ function publicProduct(p: Awaited<ReturnType<typeof findProduct>>, rs: Resolvers
     // shared / reseller / WordPress plans are ordered with a domain first, whichever way they're set up
     isHosting: isHostingProduct(p),
     freeDomain: p.freeDomain === "once" || p.freeDomain === "recurring" ? { type: p.freeDomain, cycles: p.freeDomainCycles, tlds: p.freeDomainTlds } : null,
-    allowIpSelection: p.allowIpSelection,
+    allowIpSelection: p.allowIpSelection && chooseIpOn,
     requireHostname: p.requireHostname,
     featured: p.featured,
     outOfStock: p.outOfStock || (p.stockControl && p.stockQty <= 0),
@@ -181,7 +185,10 @@ catalogRouter.get(
   ah(async (req, res) => {
     const p = await findProduct(req.params.key);
     if (!p) throw notFound("Product not found");
-    res.json({ product: publicProduct(p, await resolvers()) });
+    const out = publicProduct(p, await resolvers())!;
+    // staff can switch IP choice off for every plan at once
+    if (out.allowIpSelection && !(await customersChooseIp())) out.allowIpSelection = false;
+    res.json({ product: out });
   }),
 );
 
@@ -218,7 +225,7 @@ catalogRouter.get(
     const q = parse(z.object({ serverId: z.string().optional(), serverIds: z.string().max(2000).optional(), search: z.string().max(40).optional() }), req.query);
     const p = await prisma.product.findFirst({ where: { enabled: true, OR: [{ id: req.params.key }, { slug: req.params.key }] }, include: { servers: true } });
     if (!p) throw notFound("Product not found");
-    if (!p.allowIpSelection) throw badRequest("This plan assigns IPs automatically");
+    if (!p.allowIpSelection || !(await customersChooseIp())) throw badRequest("This plan assigns IPs automatically");
     const allowed = p.servers.map((s) => s.serverId);
     // a location can have several masters: serverIds=a,b lists the free IPs of all of them
     const want = q.serverIds ? q.serverIds.split(",") : q.serverId ? [q.serverId] : null;
@@ -234,7 +241,7 @@ catalogRouter.post(
   ah(async (req, res) => {
     const { productId } = parse(z.object({ productId: z.string() }), req.body);
     const p = await prisma.product.findFirst({ where: { OR: [{ id: productId }, { slug: productId }], enabled: true }, include: { servers: true } });
-    if (!p || !p.allowIpSelection) throw badRequest("This plan does not support IP selection");
+    if (!p || !p.allowIpSelection || !(await customersChooseIp())) throw badRequest("Choosing an IP address isn't available right now");
     const ip = await reserveIp({ ipId: req.params.ipId, userId: req.user!.id, serverIds: p.servers.map((s) => s.serverId) });
     res.json({ reservation: { ipId: ip.id, address: ip.address, serverId: ip.serverId, expiresAt: ip.reservedUntil } });
   }),

@@ -53,3 +53,18 @@ test("choosing an IP is for signed-in customers only (Virtualizor plans too)", a
   const prod = await fetch(`${base}/catalog/products/loc-${RUN}`).then((x) => x.json());
   assert.equal(prod.product.allowIpSelection, true);
 });
+
+test("staff can switch IP choice off for every plan, and back on", async () => {
+  const { updateSettings, getSettings } = await import("../src/lib/settings");
+  const was = (await getSettings()).orders.customersChooseIp;
+  try {
+    await updateSettings("orders", { customersChooseIp: false } as never);
+    let prod = await fetch(`${base}/catalog/products/loc-${RUN}`).then((x) => x.json());
+    assert.equal(prod.product.allowIpSelection, false);
+    await updateSettings("orders", { customersChooseIp: true } as never);
+    prod = await fetch(`${base}/catalog/products/loc-${RUN}`).then((x) => x.json());
+    assert.equal(prod.product.allowIpSelection, true);
+  } finally {
+    await updateSettings("orders", { customersChooseIp: was !== false } as never);
+  }
+});

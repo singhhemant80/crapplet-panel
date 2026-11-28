@@ -7,7 +7,7 @@ const SECTIONS: Record<string, { title: string; hint?: string }> = {
   company: { title: "Company", hint: "Printed on every invoice. State code decides CGST+SGST vs IGST." },
   tax: { title: "GST", hint: "18% is standard for hosting (SAC 998315). Exports are zero-rated unless 'applyToForeign' is on." },
   invoice: { title: "Invoices", hint: "{FY} is replaced with the Indian financial year, e.g. 2026-27." },
-  orders: { title: "Orders" },
+  orders: { title: "Orders", hint: "customers choose ip: on = signed-in customers can pick their IPv4 on plans that allow it; off = IPs are always assigned (switch it back on any time)." },
   support: { title: "Support" },
   affiliates: { title: "Affiliates", hint: "Amounts in paise." },
 };

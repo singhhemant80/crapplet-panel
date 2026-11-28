@@ -105,6 +105,8 @@ export const DEFAULT_SETTINGS = {
     historyDays: 180,
   },
   orders: {
+    /** master switch: customers may pick their own IPv4 (on plans that allow it). Off = always assigned. */
+    customersChooseIp: true,
     ipReservationMinutes: 15,
     requireEmailVerification: false,
     allowGuestCart: true,
@@ -155,4 +157,9 @@ export async function updateSettings<K extends SettingKey>(key: K, value: Partia
 
 export function clearSettingsCache() {
   cache = null;
+}
+
+/** Customers may choose their IPv4 right now (Admin → Settings → Orders → "customers choose ip"). */
+export async function customersChooseIp() {
+  return (await getSettings()).orders.customersChooseIp !== false;
 }
