@@ -502,7 +502,8 @@ clientRouter.get(
       prisma.clientProfile.findUnique({ where: { userId: req.user!.id } }),
       prisma.creditLedger.findMany({ where: { userId: req.user!.id }, orderBy: { createdAt: "desc" }, take: 50 }),
     ]);
-    res.json({ balance: profile?.creditBalance ?? 0, ledger });
+    const { withLedgerRefs } = await import("../billing/ledger-refs");
+    res.json({ balance: profile?.creditBalance ?? 0, ledger: await withLedgerRefs(ledger) });
   }),
 );
 
@@ -563,6 +564,22 @@ clientRouter.put(
     await REGISTRARS[d.registrar]?.setLock?.(d.name, locked);
     await prisma.domain.update({ where: { id: d.id }, data: { locked } });
     res.json({ ok: true });
+  }),
+);
+
+/** auto-renew on: renewals are paid from wallet credit / AutoPay automatically; off: the customer pays each one */
+clientRouter.put(
+  "/services/:id/autorenew",
+  ah(async (req, res) => {
+    const { autoRenew } = parse(z.object({ autoRenew: z.boolean() }), req.body);
+    const s = await prisma.service.findFirst({ where: { id: req.params.id, userId: req.user!.id }, select: { id: true, autoRenew: true, status: true } });
+    if (!s) throw notFound("Service not found");
+    if (["TERMINATED", "CANCELLED"].includes(s.status)) throw conflict("This service has ended");
+    if (s.autoRenew !== autoRenew) {
+      await prisma.service.update({ where: { id: s.id }, data: { autoRenew } });
+      await audit({ actorId: req.user!.id, userId: req.user!.id, action: autoRenew ? "service.auto_renew_on" : "service.auto_renew_off", entity: "service", entityId: s.id });
+    }
+    res.json({ ok: true, autoRenew });
   }),
 );
 

@@ -11,7 +11,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Fragment, useEffect, useState } from "react";
 import { api, CYCLES, date, gb, invNo, money } from "@/lib/api";
-import { Alert, Badge, Button, Card, Copy, Field, Icon, Input, Loading, Modal, PageHeader, Select, Textarea, cx, toast, useApi } from "@/components/ui";
+import { Alert, Badge, Button, Card, Copy, Field, Icon, Input, Loading, Modal, PageHeader, Select, Textarea, Toggle, cx, toast, useApi } from "@/components/ui";
 import { PasswordField, passwordProblem } from "@/components/password-field";
 import { Sparkline } from "@/components/sparkline";
 import { ProvisioningTracker } from "@/components/provisioning-tracker";
@@ -283,6 +283,7 @@ export default function ServicePage() {
               <dd className="font-semibold text-ink">{svc.billingCycle === "ONETIME" ? "None — one-time purchase" : <>{date(svc.nextDueDate)}{days !== null && days >= 0 && <span className="ml-1.5 font-medium text-mute">({days === 0 ? "today" : `in ${days} day${days === 1 ? "" : "s"}`})</span>}</>}</dd>
             </>}
           </dl>
+          {!ended && svc.billingCycle !== "ONETIME" && <AutoRenew svc={svc} onDone={reload} />}
           {svc.status !== "TERMINATED" && svc.status !== "CANCELLED" && (
             <button onClick={() => setModal("cancel")} className="mt-4 text-sm font-bold text-rose-600 hover:underline">Request cancellation</button>
           )}
@@ -631,5 +632,25 @@ function ServiceInvoices({ invoices }: { invoices: any[] }) {
         <div className="px-5 py-8 text-center text-sm text-mute">Invoices for this service will appear here.</div>
       )}
     </Card>
+  );
+}
+
+/** auto-renew on: renewals are paid from wallet credit / AutoPay; off: the customer pays each renewal invoice */
+function AutoRenew({ svc, onDone }: { svc: any; onDone: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const on = svc.autoRenew !== false;
+  const set = (v: boolean) => {
+    if (busy) return;
+    setBusy(true);
+    api(`/client/services/${svc.id}/autorenew`, { method: "PUT", body: { autoRenew: v } })
+      .then(() => { toast.success(v ? "Auto-renew is on" : "Auto-renew is off — you'll pay renewals yourself"); onDone(); })
+      .catch((e) => toast.error(e.message))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <div className="mt-4 rounded-xl bg-[#fbf9ff] p-3 ring-1 ring-[#efe7fb]">
+      <Toggle checked={on} onChange={set} label="Auto-renew" />
+      <p className="mt-1.5 text-xs text-mute">{on ? "Renewal invoices are paid automatically from your wallet credit (or UPI AutoPay)." : "Renewal invoices are emailed to you and won't be paid from your wallet automatically — pay them yourself before the due date."}</p>
+    </div>
   );
 }

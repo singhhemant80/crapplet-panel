@@ -247,7 +247,15 @@ export async function runAutopay(now = new Date()) {
     take: 200,
   });
   const out = { charged: 0, skipped: 0, failed: 0, details: [] as string[] };
+  // services with auto-renew switched off are never charged automatically
+  const { autoRenewOff } = await import("../billing/auto-renew");
+  const blocked = await autoRenewOff(invoices.map((i) => i.id));
   for (const inv of invoices) {
+    if (blocked.has(inv.id)) {
+      out.skipped++;
+      out.details.push(`${inv.number ?? inv.proformaNumber}: auto-renew is off for ${blocked.get(inv.id)!.map((s) => s.label).join(", ")}`);
+      continue;
+    }
     const pm = inv.user.payMethods[0];
     const g = pm ? gws[pm.gateway] : null;
     const due = inv.total - inv.amountPaid;

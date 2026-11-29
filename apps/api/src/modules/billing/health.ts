@@ -111,6 +111,8 @@ async function creditNotUsed() {
     SELECT p."userId", p."creditBalance" AS balance, COUNT(i.id)::int AS unpaid, p.currency
     FROM "ClientProfile" p JOIN "Invoice" i ON i."userId" = p."userId" AND i.status = 'UNPAID' AND i."isWalletTopup" = false AND i.currency = p.currency
     WHERE p."creditBalance" > 0
+      -- invoices for services with auto-renew off are left for the customer to pay
+      AND NOT EXISTS (SELECT 1 FROM "InvoiceItem" it JOIN "Service" s ON s.id = it."relId" WHERE it."invoiceId" = i.id AND it.type = 'SERVICE' AND s."autoRenew" = false)
     GROUP BY p."userId", p."creditBalance", p.currency`;
 }
 
@@ -314,7 +316,10 @@ export async function fixBillingHealth(key: string): Promise<{ fixed: number; sk
     case "credit_idle": {
       for (const r of await creditNotUsed()) {
         const invs = await prisma.invoice.findMany({ where: { userId: r.userId, status: "UNPAID", isWalletTopup: false, currency: r.currency }, orderBy: [{ dueDate: "asc" }, { createdAt: "asc" }], select: { id: true } });
+        const { autoRenewOff } = await import("./auto-renew");
+        const off = await autoRenewOff(invs.map((i) => i.id));
         for (const i of invs) {
+          if (off.has(i.id)) continue;
           const left = (await prisma.clientProfile.findUnique({ where: { userId: r.userId }, select: { creditBalance: true } }))?.creditBalance ?? 0;
           if (left <= 0) break;
           await applyCreditToInvoice(r.userId, i.id).then(() => fixed++).catch(() => skipped++);

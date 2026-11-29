@@ -178,12 +178,12 @@ adminCore.get(
       prisma.domain.findMany({ where: { userId: req.params.id } }),
       prisma.transaction.findMany({ where: { userId: req.params.id }, orderBy: { createdAt: "desc" }, take: 30 }),
       prisma.loginHistory.findMany({ where: { userId: req.params.id }, orderBy: { createdAt: "desc" }, take: 15 }),
-      prisma.creditLedger.findMany({ where: { userId: req.params.id }, orderBy: { createdAt: "desc" }, take: 30 }),
+      prisma.creditLedger.findMany({ where: { userId: req.params.id }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 100 }),
       prisma.user.findUnique({ where: { id: req.params.id }, select: { status: true, ownerResellerId: true } }),
       prisma.order.findMany({ where: { userId: req.params.id }, orderBy: { createdAt: "desc" }, take: 50, select: { id: true, number: true, status: true, total: true, currency: true, createdAt: true } }),
     ]);
     const { withInvoiceLinks } = await import("../billing/invoice-links");
-    res.json({ client: { ...user, status: notesUser?.status, resellerCustomer: !!notesUser?.ownerResellerId }, services, invoices: await withInvoiceLinks(invoices, { includeStatus: true }), tickets, domains, transactions, logins, ledger, orders });
+    res.json({ client: { ...user, status: notesUser?.status, resellerCustomer: !!notesUser?.ownerResellerId }, services, invoices: await withInvoiceLinks(invoices, { includeStatus: true }), tickets, domains, transactions, logins, ledger: await (await import("../billing/ledger-refs")).withLedgerRefs(ledger), orders });
   }),
 );
 
@@ -1000,6 +1000,8 @@ adminCore.put(
         username: z.string().optional(),
         password: z.string().min(6).optional(),
         overrideAutoSuspend: z.boolean().optional(),
+        /** pay renewals automatically from wallet credit / AutoPay */
+        autoRenew: z.boolean().optional(),
         notes: z.string().max(5000).optional(),
         terminationDate: z.coerce.date().nullable().optional(),
         terminationReason: z.string().trim().max(300).nullable().optional(),

@@ -1,4 +1,5 @@
 "use client";
+import { LedgerRef } from "@/components/ledger-ref";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, date, money } from "@/lib/api";
@@ -16,7 +17,7 @@ export default function Wallet() {
   const [busy, setBusy] = useState(false);
   return (
     <>
-      <PageHeader title="Wallet & Transactions" subtitle="Prepaid credit is applied automatically to renewal invoices." />
+      <PageHeader title="Wallet & Transactions" subtitle="Prepaid credit pays renewal invoices automatically for services with auto-renew on." />
       <div className="mb-6 grid gap-6 md:grid-cols-2">
         <Card>
           <div className="text-sm font-semibold text-mute">Available balance</div>
@@ -57,7 +58,7 @@ export default function Wallet() {
             {data.ledger.map((l: any) => (
               <tr key={l.id}>
                 <Td className="whitespace-nowrap text-mute">{date(l.createdAt, true)}</Td>
-                <Td className="font-semibold text-ink">{l.description}</Td>
+                <Td className="font-semibold text-ink">{l.description}<LedgerRef inv={l.invoice} portal="client" /></Td>
                 <Td className={l.amount < 0 ? "font-bold text-rose-600" : "font-bold text-emerald-600"}>
                   {l.amount < 0 ? "−" : "+"}
                   {money(Math.abs(l.amount), ac)}

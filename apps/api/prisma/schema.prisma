@@ -773,6 +773,8 @@ model Service {
   registrationDate DateTime      @default(now())
   nextDueDate      DateTime?
   nextInvoiceDate  DateTime?
+  /// pay renewal invoices automatically (wallet credit / UPI AutoPay); off = the customer pays each renewal by hand
+  autoRenew        Boolean       @default(true)
   terminationDate  DateTime?
   /// why it was terminated / cancelled (shown to the customer and staff)
   terminationReason String?

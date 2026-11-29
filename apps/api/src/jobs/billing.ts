@@ -78,7 +78,9 @@ export async function generateRenewalInvoices(opts: { userId?: string; rec?: Rec
       created++;
       await rec({ action: "invoice_created", entity: "invoice", entityId: inv.id, userId: svc.userId, label: `${invNo(inv)} · ${svc.hostname ?? svc.product.name}`, message: `${CYCLE_LABEL[svc.billingCycle]} renewal due ${periodStart.toDateString()}` });
       let paid = false;
-      if (a.applyCreditAutomatically) {
+      if (a.applyCreditAutomatically && !svc.autoRenew) {
+        await rec({ action: "credit_skipped", entity: "invoice", entityId: inv.id, userId: svc.userId, label: invNo(inv), message: `Auto-renew is off for ${svc.hostname ?? svc.product.name} — not paid from wallet credit` });
+      } else if (a.applyCreditAutomatically) {
         const prof = await prisma.clientProfile.findUnique({ where: { userId: svc.userId } });
         if (prof && prof.creditBalance > 0) {
           const r = await applyCreditToInvoice(svc.userId, inv.id).catch(() => ({ paid: false, applied: 0 }));

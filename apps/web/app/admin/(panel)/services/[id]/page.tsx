@@ -32,7 +32,7 @@ export default function AdminService() {
   const [terminating, setTerminating] = useState(false);
   useEffect(() => {
     if (["ACTIVE", "SUSPENDED"].includes(data?.service?.status) && data.service.remoteId) api(`/admin/services/${id}/live`).then((r) => setLive(r.live)).catch(() => {});
-    if (data?.service) setEdit({ nextDueDate: data.service.nextDueDate?.slice(0, 10) ?? "", recurringAmount: data.service.recurringAmount / 100, billingCycle: data.service.billingCycle, hostname: data.service.hostname ?? "", overrideAutoSuspend: data.service.overrideAutoSuspend, osTemplateId: data.service.osTemplateId ?? "", notes: data.service.notes ?? "", node: data.service.node ?? "", serverId: data.service.serverId ?? data.service.server?.id ?? "", remoteId: data.service.remoteId ?? "", terminationDate: data.service.terminationDate?.slice(0, 10) ?? "", terminationReason: data.service.terminationReason ?? "" });
+    if (data?.service) setEdit({ nextDueDate: data.service.nextDueDate?.slice(0, 10) ?? "", recurringAmount: data.service.recurringAmount / 100, billingCycle: data.service.billingCycle, hostname: data.service.hostname ?? "", overrideAutoSuspend: data.service.overrideAutoSuspend, autoRenew: data.service.autoRenew !== false, osTemplateId: data.service.osTemplateId ?? "", notes: data.service.notes ?? "", node: data.service.node ?? "", serverId: data.service.serverId ?? data.service.server?.id ?? "", remoteId: data.service.remoteId ?? "", terminationDate: data.service.terminationDate?.slice(0, 10) ?? "", terminationReason: data.service.terminationReason ?? "" });
   }, [data, id]);
   if (loading || !data || !edit) return <Loading />;
   const s = data.service;
@@ -75,6 +75,7 @@ export default function AdminService() {
                 <h1 className="min-w-0 break-all text-xl font-extrabold tracking-tight sm:text-2xl">{block ?? (s.hostname || P.name)}</h1>
                 <span className="rounded-lg bg-white/95 px-1 py-0.5"><Badge status={s.status} /></span>
                 {s.overrideAutoSuspend && <span className="rounded-md bg-amber-400/20 px-2 py-0.5 text-[11px] font-bold text-amber-200 ring-1 ring-amber-300/40">Auto-suspend off</span>}
+                {s.autoRenew === false && <span className="rounded-md bg-amber-400/20 px-2 py-0.5 text-[11px] font-bold text-amber-200 ring-1 ring-amber-300/40">Auto-renew off</span>}
               </div>
               <div className="mt-1 text-sm text-white/75">{P.name}{P.group?.name ? ` · ${P.group.name}` : ""}{s.reseller ? ` · via reseller ${s.reseller.brandName}` : ""}</div>
               <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] [&>*]:whitespace-nowrap">
@@ -334,6 +335,7 @@ export default function AdminService() {
               )}
               {!isColo && !isIp && <Field label="VMID / VPS id"><Input value={edit.remoteId} onChange={(e) => setEdit({ ...edit, remoteId: e.target.value })} /></Field>}
               <div className="sm:col-span-2 xl:col-span-1 2xl:col-span-2"><Toggle checked={edit.overrideAutoSuspend} onChange={(v) => setEdit({ ...edit, overrideAutoSuspend: v })} label="Exempt from automatic suspension" /></div>
+              {s.billingCycle !== "ONETIME" && <div className="sm:col-span-2 xl:col-span-1 2xl:col-span-2"><Toggle checked={edit.autoRenew} onChange={(v) => setEdit({ ...edit, autoRenew: v })} label="Auto-renew — pay renewals from wallet credit / AutoPay" />{!edit.autoRenew && <p className="mt-1 text-xs text-mute">Renewal invoices are still sent; the customer pays them by hand.</p>}</div>}
               {["TERMINATED", "CANCELLED"].includes(s.status) && <>
                 <Field label={s.status === "CANCELLED" ? "Cancelled on" : "Terminated on"}><Input type="date" value={edit.terminationDate} onChange={(e) => setEdit({ ...edit, terminationDate: e.target.value })} /></Field>
                 <Field label="Reason (the customer sees it)" className="sm:col-span-2 xl:col-span-1 2xl:col-span-2"><Input value={edit.terminationReason} maxLength={300} placeholder="e.g. Non-payment, Cancelled at customer's request" onChange={(e) => setEdit({ ...edit, terminationReason: e.target.value })} /></Field>
