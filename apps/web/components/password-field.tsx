@@ -24,13 +24,15 @@ export function generatePassword(len = 16) {
   return chars.join("");
 }
 
-/** Same rules as the API: 10–64 chars, upper + lower + digit, no spaces / quotes / backslashes. */
+/** Same rules as the API: 10–64 chars, upper + lower + digit, only the symbols ! @ # $ % ^ & * _ - + = ? */
 export function passwordProblem(v: string): string | null {
   if (!v) return null;
   if (v.length < 10) return "At least 10 characters";
   if (v.length > 64) return "At most 64 characters";
   if (/[^\x21-\x7e]/.test(v)) return "No spaces or special letters";
   if (/['"`\\]/.test(v)) return "No quotes or backslashes";
+  // Virtualizor refuses Windows passwords with any other symbol
+  if (/[^A-Za-z0-9!@#$%^&*_+=?-]/.test(v)) return "Symbols allowed: ! @ # $ % ^ & * _ - + = ?";
   if (!/[a-z]/.test(v) || !/[A-Z]/.test(v) || !/\d/.test(v)) return "Add upper case, lower case and a number";
   return null;
 }

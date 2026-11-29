@@ -12,7 +12,8 @@ type Resolver = Awaited<ReturnType<typeof priceResolver>>;
 
 /**
  * Root password chosen at order time. 10–64 characters with lower case, upper case and a digit; no
- * spaces, quotes or backslashes (they break cloud-init / hypervisor APIs).
+ * spaces, quotes or backslashes (they break cloud-init / hypervisor APIs), and only the symbols
+ * ! @ # $ % ^ & * _ - + = ? (all Virtualizor accepts for Windows).
  */
 const passwordRules = (what: string) =>
   z
@@ -21,6 +22,7 @@ const passwordRules = (what: string) =>
     .max(64, `${what} can be at most 64 characters`)
     .regex(/^[\x21-\x7e]+$/, `${what} can't contain spaces or non-ASCII characters`)
     .refine((v) => !/['"`\\]/.test(v), `${what} can't contain quotes or backslashes`)
+    .refine((v) => /^[A-Za-z0-9!@#$%^&*_+=?-]+$/.test(v), `${what} can only use letters, numbers and these symbols: ! @ # $ % ^ & * _ - + = ?`)
     .refine((v) => /[a-z]/.test(v) && /[A-Z]/.test(v) && /\d/.test(v), `${what} needs upper case, lower case and a number`);
 export const rootPasswordSchema = passwordRules("Root password");
 export const hostingPasswordSchema = passwordRules("Password");

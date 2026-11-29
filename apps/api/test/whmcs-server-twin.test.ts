@@ -131,3 +131,19 @@ test("merging the WHMCS copy moves its services, IPs, plan links and OS template
   assert.equal((await prisma.legacyMap.findFirstOrThrow({ where: { entity: "server", legacyId: `srv-${RUN}` } })).localId, ids.real, "a re-import maps the WHMCS server to the real one");
   await prisma.ipAddress.delete({ where: { id: ip.id } });
 });
+
+test("a chosen Windows password with symbols Virtualizor refuses is replaced, not sent", async () => {
+  // (the WHMCS copy was merged away above — build straight on the real master)
+  const { id } = await prisma.service.create({ data: { userId: ids.user, productId: ids.product, serverId: ids.real, osTemplateId: ids.osReal, hostname: `winpw-${RUN}.example`, status: "FAILED", billingCycle: "MONTHLY", firstAmount: 99900, recurringAmount: 99900, currency: "INR", passwordEnc: encrypt("Good~Pass(123)") } });
+  await runProvisionAction(id, "create");
+  const sent = String(created.at(-1)!.rootPass);
+  assert.notEqual(sent, "Good~Pass(123)");
+  assert.match(sent, /^[A-Za-z0-9!@#$%^&*_+=?-]+$/);
+  const { decrypt } = await import("../src/lib/crypto");
+  const s = await prisma.service.findUniqueOrThrow({ where: { id } });
+  assert.equal(decrypt(s.passwordEnc!), sent, "the password kept (and emailed) is the one the VPS got");
+  assert.match(await logs(id), /symbols Virtualizor doesn't accept/);
+  const { rootPasswordSchema } = await import("../src/modules/orders/pricing");
+  assert.equal(rootPasswordSchema.safeParse("Good~Pass(123)").success, false);
+  assert.equal(rootPasswordSchema.safeParse("Good!Pass@123#$%^&*_-+=?").success, true);
+});

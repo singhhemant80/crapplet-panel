@@ -45,6 +45,14 @@ export function safeEqual(a: string, b: string): boolean {
   return crypto.timingSafeEqual(ba, bb);
 }
 
+/**
+ * Special characters every hypervisor here accepts in a root / Administrator password — Virtualizor
+ * refuses Windows passwords with any others ("Allowed special characters for windows VPS root
+ * password are : ! @ # $ % ^ & * _ - + = ?").
+ */
+export const PASSWORD_SPECIALS = "!@#$%^&*_-+=?";
+export const isVpsSafePassword = (p: string) => /^[A-Za-z0-9!@#$%^&*_+=?-]+$/.test(p);
+
 /** Strong random password for VPS root accounts. */
 export function generatePassword(len = 16): string {
   const sets = ["ABCDEFGHJKLMNPQRSTUVWXYZ", "abcdefghijkmnpqrstuvwxyz", "23456789", "@#%+=_"];

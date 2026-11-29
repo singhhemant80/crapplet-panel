@@ -5,7 +5,7 @@
 import { prisma, Prisma, type Server, ServiceStatus } from "../../db";
 import { config } from "../../config";
 import { isResumedRun, recall, remember } from "./job-memo";
-import { decrypt, encrypt, generatePassword } from "../../lib/crypto";
+import { decrypt, encrypt, generatePassword, isVpsSafePassword, PASSWORD_SPECIALS } from "../../lib/crypto";
 import { HttpError } from "../../lib/http";
 import { getSettings } from "../../lib/settings";
 import { queueEmail } from "../email/mailer";
@@ -144,7 +144,11 @@ async function proxmoxCreate(svc: FullService) {
   const gateway = primary.subnet?.gateway;
   if (!gateway) throw new ProvisionError(`Subnet for ${primary.address} has no gateway configured`, false);
 
-  const password = svc.passwordEnc ? decrypt(svc.passwordEnc) : generatePassword(18);
+  let password = svc.passwordEnc ? decrypt(svc.passwordEnc) : generatePassword(18);
+  if (!isVpsSafePassword(password)) {
+    password = generatePassword(18);
+    await log(svc.id, "create", true, "The chosen root password had symbols the server doesn't accept — a new strong password was generated and will be in the login details email");
+  }
   const username = svc.osTemplate.family === "windows" ? "Administrator" : svc.osTemplate.defaultUser || "root";
   const hostname = (svc.hostname || `vps-${svc.id.slice(-6)}.crapplet.cloud`).toLowerCase().replace(/[^a-z0-9.-]/g, "-");
   const bridge = (mc.bridge as string) || server.bridge || "vmbr0";
@@ -387,7 +391,12 @@ async function virtualizorCreate(svc: FullService) {
     where: { OR: [{ serviceId: svc.id }, ...(svc.orderId ? [{ reservedOrderId: svc.orderId }] : [])], status: { in: ["RESERVED", "ALLOCATED"] }, serverId: server.id },
     data: { serviceId: null, status: "AVAILABLE", isPrimary: false, reservedById: null, reservedOrderId: null, reservedUntil: null },
   });
-  const password = svc.passwordEnc ? decrypt(svc.passwordEnc) : generatePassword(18);
+  let password = svc.passwordEnc ? decrypt(svc.passwordEnc) : generatePassword(18);
+  if (!isVpsSafePassword(password)) {
+    // chosen before the symbol rules (or imported) — Virtualizor would refuse it; the new one is in the "ready" email
+    password = generatePassword(18);
+    await log(svc.id, "create", true, `The chosen root password had symbols Virtualizor doesn't accept (only ${PASSWORD_SPECIALS.split("").join(" ")}) — a new strong password was generated and will be in the login details email`);
+  }
   const hostname = (svc.hostname || `vps-${svc.id.slice(-6)}.crapplet.cloud`).toLowerCase();
   let vpsid = svc.remoteId;
   let linkedExisting = false;
@@ -812,7 +821,8 @@ async function runProvisionActionUnlocked(serviceId: string, action: ProvisionAc
       case "reset_password": {
         const { server, remoteId, node } = requireRemote(svc);
         // a password the customer/staff chose arrives encrypted (it sits in the job queue)
-        const password = (params.password as string) || (params.passwordEnc ? decrypt(String(params.passwordEnc)) : "") || generatePassword(18);
+        const chosen = (params.password as string) || (params.passwordEnc ? decrypt(String(params.passwordEnc)) : "");
+        const password = chosen && isVpsSafePassword(chosen) ? chosen : generatePassword(18);
         if (prov === "CPANEL") await cpanelPassword(svc, password);
         else if (prov === "PROXMOX") {
           if (kindOf(svc) === "lxc") throw new ProvisionError("Password reset for LXC containers is not supported by the Proxmox API — use Reinstall", false);
@@ -888,7 +898,8 @@ async function runProvisionActionUnlocked(serviceId: string, action: ProvisionAc
         const osTemplateId = String(params.osTemplateId ?? svc.osTemplateId);
         const os = await prisma.osTemplate.findUniqueOrThrow({ where: { id: osTemplateId } });
         // the password chosen in the reinstall window, otherwise a strong random one
-        const password = (params.passwordEnc ? decrypt(String(params.passwordEnc)) : "") || generatePassword(18);
+        const chosen = (params.passwordEnc ? decrypt(String(params.passwordEnc)) : "");
+        const password = chosen && isVpsSafePassword(chosen) ? chosen : generatePassword(18);
         if (prov === "PROXMOX") {
           const { server, remoteId, node } = requireRemote(svc);
           const c = proxmoxFor(server);
