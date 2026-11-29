@@ -1,0 +1,2 @@
+ALTER TABLE "Service" ADD COLUMN IF NOT EXISTS "renewalPromo" TEXT;
+ALTER TABLE "Service" ADD COLUMN IF NOT EXISTS "renewalPromoLeft" INTEGER;

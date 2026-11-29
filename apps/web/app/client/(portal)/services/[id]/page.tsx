@@ -279,6 +279,10 @@ export default function ServicePage() {
               <dt className="text-mute">Reason</dt>
               <dd className="font-semibold text-ink">{svc.terminationReason ?? "—"}</dd>
             </> : <>
+              {svc.renewalPromo && <>
+                <dt className="text-mute">Renewal discount</dt>
+                <dd className="font-semibold text-emerald-700">Promo code {svc.renewalPromo}{svc.renewalPromoLeft == null ? " · every renewal" : svc.renewalPromoLeft === 1 ? " · next renewal" : ` · next ${svc.renewalPromoLeft} renewals`}</dd>
+              </>}
               <dt className="text-mute">Next renewal</dt>
               <dd className="font-semibold text-ink">{svc.billingCycle === "ONETIME" ? "None — one-time purchase" : <>{date(svc.nextDueDate)}{days !== null && days >= 0 && <span className="ml-1.5 font-medium text-mute">({days === 0 ? "today" : `in ${days} day${days === 1 ? "" : "s"}`})</span>}</>}</dd>
             </>}

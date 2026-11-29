@@ -9,6 +9,7 @@ import { NodeSelect } from "@/components/admin/node-select";
 import { HypervisorSelect } from "@/components/admin/hypervisor-select";
 import { blockInfo, isIpBlockService, parseCidr, serviceBlock } from "@/lib/ip-block";
 import { IpHistory } from "@/components/ip-history";
+import { RenewalPromo } from "@/components/admin/renewal-promo";
 import { ChangePlanButton } from "@/components/admin/change-plan";
 import { VirtualizorCheck } from "@/components/admin/virtualizor-check";
 import { ProvisioningTracker } from "@/components/provisioning-tracker";
@@ -335,7 +336,7 @@ export default function AdminService() {
               )}
               {!isColo && !isIp && <Field label="VMID / VPS id"><Input value={edit.remoteId} onChange={(e) => setEdit({ ...edit, remoteId: e.target.value })} /></Field>}
               <div className="sm:col-span-2 xl:col-span-1 2xl:col-span-2"><Toggle checked={edit.overrideAutoSuspend} onChange={(v) => setEdit({ ...edit, overrideAutoSuspend: v })} label="Exempt from automatic suspension" /></div>
-              {s.billingCycle !== "ONETIME" && <div className="sm:col-span-2 xl:col-span-1 2xl:col-span-2"><Toggle checked={edit.autoRenew} onChange={(v) => setEdit({ ...edit, autoRenew: v })} label="Auto-renew — pay renewals from wallet credit / AutoPay" />{!edit.autoRenew && <p className="mt-1 text-xs text-mute">Renewal invoices are still sent; the customer pays them by hand.</p>}</div>}
+              {s.billingCycle !== "ONETIME" && <div className="sm:col-span-2 xl:col-span-1 2xl:col-span-2"><Toggle checked={edit.autoRenew} onChange={(v) => setEdit({ ...edit, autoRenew: v })} label="Auto-renew" /><p className="mt-1 text-xs text-mute">{edit.autoRenew ? "Renewals are paid from wallet credit / AutoPay." : "Renewal invoices are still sent; the customer pays them by hand."}</p></div>}
               {["TERMINATED", "CANCELLED"].includes(s.status) && <>
                 <Field label={s.status === "CANCELLED" ? "Cancelled on" : "Terminated on"}><Input type="date" value={edit.terminationDate} onChange={(e) => setEdit({ ...edit, terminationDate: e.target.value })} /></Field>
                 <Field label="Reason (the customer sees it)" className="sm:col-span-2 xl:col-span-1 2xl:col-span-2"><Input value={edit.terminationReason} maxLength={300} placeholder="e.g. Non-payment, Cancelled at customer's request" onChange={(e) => setEdit({ ...edit, terminationReason: e.target.value })} /></Field>
@@ -343,6 +344,7 @@ export default function AdminService() {
               <Field label="Staff notes" className="sm:col-span-2 xl:col-span-1 2xl:col-span-2"><Textarea rows={3} value={edit.notes} onChange={(e) => setEdit({ ...edit, notes: e.target.value })} /></Field>
             </div>
             <Button className="mt-4 w-full" icon="save" onClick={() => api(`/admin/services/${id}`, { method: "PUT", body: { ...edit, serverId: (edit.serverId || null) === (s.serverId ?? s.server?.id ?? null) || !(P.provisioner === "VIRTUALIZOR" || P.provisioner === "PROXMOX") ? undefined : edit.serverId || null, osTemplateId: s.remoteId && ["ACTIVE", "SUSPENDED"].includes(s.status) ? undefined : edit.osTemplateId || null, hostname: edit.hostname || undefined, nextDueDate: edit.nextDueDate || null, recurringAmount: Math.round(Number(edit.recurringAmount) * 100), node: edit.node || null, remoteId: edit.remoteId || null, ...(["TERMINATED", "CANCELLED"].includes(s.status) ? { terminationDate: edit.terminationDate || null, terminationReason: edit.terminationReason.trim() || null } : { terminationDate: undefined, terminationReason: undefined }) } }).then((r) => { const iv = r?.invoices; toast.success(iv && iv.cancelled.length + iv.trimmed.length ? `Saved — ${iv.cancelled.length} unpaid invoice(s) cancelled${iv.trimmed.length ? `, ${iv.trimmed.length} adjusted` : ""}${iv.skipped.length ? `, ${iv.skipped.length} part-paid left for review` : ""}` : "Saved"); reload(); }).catch((e) => toast.error(e.message))}>Save changes</Button>
+            <RenewalPromo s={s} onDone={reload} />
           </Card>
 
           <Card title="Support tickets" action={<Link href={`/admin/tickets?userId=${s.user.id}`} className="text-[13px] font-bold text-primary-dark hover:underline">All tickets</Link>} pad={false}>

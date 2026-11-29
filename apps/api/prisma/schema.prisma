@@ -775,6 +775,10 @@ model Service {
   nextInvoiceDate  DateTime?
   /// pay renewal invoices automatically (wallet credit / UPI AutoPay); off = the customer pays each renewal by hand
   autoRenew        Boolean       @default(true)
+  /// promo code staff applied to this service's renewals (WHMCS-style); discount added to each renewal invoice
+  renewalPromo     String?
+  /// renewals the promo still covers — null = every renewal, 1 = the next one only
+  renewalPromoLeft Int?
   terminationDate  DateTime?
   /// why it was terminated / cancelled (shown to the customer and staff)
   terminationReason String?

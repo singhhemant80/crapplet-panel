@@ -982,6 +982,47 @@ adminCore.get(
   }),
 );
 
+/** a promo code on this service's renewals — the next one only, or every renewal (see billing/renewal-promo) */
+adminCore.post(
+  "/services/:id/renewal-promo",
+  requireStaff("services.manage"),
+  ah(async (req, res) => {
+    const b = parse(z.object({ code: z.string().trim().min(1).max(60), times: z.enum(["next", "always"]) }), req.body);
+    const { setRenewalPromo } = await import("../billing/renewal-promo");
+    const r = await setRenewalPromo(req.params.id, b.code, b.times === "next" ? 1 : null);
+    const svc = await prisma.service.findUniqueOrThrow({ where: { id: req.params.id }, select: { userId: true } });
+    await audit({ actorId: req.user!.id, userId: svc.userId, action: "service.renewal_promo", entity: "service", entityId: req.params.id, details: { code: r.code, times: b.times, discount: r.discount, appliedTo: r.appliedTo } });
+    res.json(r);
+  }),
+);
+
+adminCore.delete(
+  "/services/:id/renewal-promo",
+  requireStaff("services.manage"),
+  ah(async (req, res) => {
+    const svc = await prisma.service.findUnique({ where: { id: req.params.id }, select: { userId: true, renewalPromo: true } });
+    if (!svc) throw notFound("Service not found");
+    const { clearRenewalPromo } = await import("../billing/renewal-promo");
+    await clearRenewalPromo(req.params.id);
+    await audit({ actorId: req.user!.id, userId: svc.userId, action: "service.renewal_promo_removed", entity: "service", entityId: req.params.id, details: { code: svc.renewalPromo } });
+    res.json({ ok: true });
+  }),
+);
+
+/** the discount a code would give on this service's renewal (preview before applying) */
+adminCore.get(
+  "/services/:id/renewal-promo/preview",
+  requireStaff("services.view"),
+  ah(async (req, res) => {
+    const code = String(req.query.code ?? "").trim();
+    if (!code) throw badRequest("Enter a promo code");
+    const svc = await prisma.service.findUnique({ where: { id: req.params.id } });
+    if (!svc) throw notFound("Service not found");
+    const { renewalDiscount } = await import("../billing/renewal-promo");
+    res.json(await renewalDiscount(prisma, svc, code, { strict: true }));
+  }),
+);
+
 adminCore.put(
   "/services/:id",
   requireStaff("services.manage"),

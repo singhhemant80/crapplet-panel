@@ -71,7 +71,10 @@ export async function generateRenewalInvoices(opts: { userId?: string; rec?: Rec
       const inv = await prisma.$transaction(async (tx) => {
         // the customer's waiting "add to next invoice" charges ride along with the renewal
         const extra = await pendingForNextInvoice(tx, svc.userId, svc.currency);
-        const inv = await createInvoice(tx, { userId: svc.userId, items: [...items, ...extra.lines], dueDate: periodStart, currency: svc.currency });
+        // a promo code staff put on this service's renewals
+        const { renewalPromoLines } = await import("../modules/billing/renewal-promo");
+        const promo = await renewalPromoLines(tx, { ...svc, productName: svc.product.name });
+        const inv = await createInvoice(tx, { userId: svc.userId, items: [...items, ...promo, ...extra.lines], dueDate: periodStart, currency: svc.currency });
         await extra.done(inv.id);
         return inv;
       });
