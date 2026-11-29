@@ -1387,6 +1387,73 @@ adminCore.post(
   }),
 );
 
+// ───── add / edit / delete transactions (WHMCS-style) — the invoice is settled again each time ─────
+const txnSnap = (t: { id: string; type: string; gateway: string; gatewayTxnId: string; amount: number; fee: number; currency: string; invoiceId: string | null; description: string | null; createdAt: Date }) => ({ id: t.id, type: t.type, gateway: t.gateway, ref: t.gatewayTxnId, amount: t.amount, fee: t.fee, currency: t.currency, invoiceId: t.invoiceId, description: t.description, date: t.createdAt });
+const txnDate = z.string().trim().max(40).refine((v) => !Number.isNaN(Date.parse(v)), "Invalid date").transform((v) => new Date(v)).refine((d) => d.getTime() <= Date.now() + 86400_000, "The date can't be in the future").optional();
+
+adminCore.post(
+  "/transactions",
+  requireStaff("payments.manage"),
+  ah(async (req, res) => {
+    const b = parse(
+      z.object({
+        userId: z.string().min(1),
+        invoiceId: z.string().trim().max(60).nullish(),
+        date: txnDate,
+        gateway: z.string().trim().min(1).max(40),
+        gatewayTxnId: z.string().trim().min(1).max(120),
+        amount: z.number().int().positive(),
+        fee: z.number().int().min(0).default(0),
+        description: z.string().trim().max(300).optional(),
+        addAsCredit: z.boolean().optional(),
+      }),
+      req.body,
+    );
+    const { addTransaction } = await import("../payments/manage");
+    const r = await addTransaction(b);
+    await audit({ actorId: req.user!.id, userId: b.userId, action: "transaction.added", entity: "transaction", entityId: r.transaction.id, details: { ...txnSnap(r.transaction), addAsCredit: b.addAsCredit || undefined, invoice: r.settled ? { label: r.settled.label, from: r.settled.before, to: r.settled.after } : undefined, creditDelta: r.creditDelta || undefined } });
+    res.status(201).json({ id: r.transaction.id, invoice: r.settled, creditDelta: r.creditDelta, notes: r.notes });
+  }),
+);
+
+adminCore.put(
+  "/transactions/:id",
+  requireStaff("payments.manage"),
+  ah(async (req, res) => {
+    const b = parse(
+      z.object({
+        date: txnDate,
+        gateway: z.string().trim().min(1).max(40).optional(),
+        gatewayTxnId: z.string().trim().min(1).max(120).optional(),
+        amount: z.number().int().positive().optional(),
+        fee: z.number().int().min(0).optional(),
+        description: z.string().trim().max(300).nullish(),
+        invoiceId: z.string().trim().max(60).nullish(),
+        reason: z.string().trim().max(300).optional(),
+      }),
+      req.body,
+    );
+    const { reason, ...edit } = b;
+    const { editTransaction } = await import("../payments/manage");
+    const r = await editTransaction(req.params.id, edit);
+    await audit({ actorId: req.user!.id, userId: r.transaction.userId, action: "transaction.edited", entity: "transaction", entityId: r.transaction.id, details: { before: txnSnap(r.before), after: txnSnap(r.transaction), reason: reason || undefined, invoices: r.settled.map((s) => ({ label: s.label, from: s.before, to: s.after })), creditDelta: r.creditDelta || undefined } });
+    res.json({ ok: true, invoices: r.settled, creditDelta: r.creditDelta, notes: r.notes });
+  }),
+);
+
+adminCore.delete(
+  "/transactions/:id",
+  requireStaff("payments.manage"),
+  ah(async (req, res) => {
+    const b = parse(z.object({ reason: z.string().trim().min(3, "Give a reason for deleting this transaction").max(300) }), req.body ?? {});
+    const { deleteTransaction } = await import("../payments/manage");
+    const r = await deleteTransaction(req.params.id);
+    const inv = "invoiceId" in r ? { label: r.label, from: r.before, to: r.after } : undefined;
+    await audit({ actorId: req.user!.id, userId: r.transaction.userId, action: "transaction.deleted", entity: "transaction", entityId: r.transaction.id, details: { ...txnSnap(r.transaction), reason: b.reason, invoice: inv, creditDelta: r.creditDelta || undefined } });
+    res.json({ ok: true, invoice: inv, creditDelta: r.creditDelta, notes: r.notes });
+  }),
+);
+
 adminCore.post(
   "/transactions/:id/refund",
   requireStaff("payments.manage"),

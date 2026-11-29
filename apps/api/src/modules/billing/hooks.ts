@@ -23,7 +23,12 @@ export async function onInvoicePaid(invoiceId: string) {
   for (const item of inv.items) {
     if (item.type === "WALLET") {
       // idempotency: the ledger entry is keyed by invoice id
-      const done = await prisma.creditLedger.findFirst({ where: { refType: "walletTopup", refId: inv.id } });
+      // (a top-up reversed by staff — payment deleted — and then paid again is credited again)
+      const [given, reversed] = await Promise.all([
+        prisma.creditLedger.aggregate({ where: { refType: "walletTopup", refId: inv.id }, _sum: { amount: true } }),
+        prisma.creditLedger.aggregate({ where: { refType: "walletTopupReversed", refId: inv.id }, _sum: { amount: true } }),
+      ]);
+      const done = (given._sum.amount ?? 0) + (reversed._sum.amount ?? 0) > 0;
       if (!done) await adjustCredit(prisma, { userId: inv.userId, amount: item.amount, description: `Wallet top-up (${invoiceLabel(inv)})`, refType: "walletTopup", refId: inv.id });
       continue;
     }

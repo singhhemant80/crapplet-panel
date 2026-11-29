@@ -2,6 +2,7 @@
 import { InvoiceSheet } from "@/components/invoice-sheet";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
+import { DeleteTransactionModal, EditTransactionModal } from "@/components/admin/transaction-edit";
 import { LineEditor, dateInput, linesFromApi, linesToApi, type Line } from "@/components/admin/billing-kit";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
@@ -19,6 +20,8 @@ export default function AdminInvoice() {
   const [mail, setMail] = useState(false);
   const [undo, setUndo] = useState<"PAID" | "UNPAID" | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [txEdit, setTxEdit] = useState<any>(null);
+  const [txDel, setTxDel] = useState<any>(null);
   const router = useRouter();
   if (loading || !data) return <Loading />;
   const i = data.invoice;
@@ -88,13 +91,15 @@ export default function AdminInvoice() {
             </dl>
           </Card>
           <Card title="Ledger" pad={false}>
-            <ul className="divide-y divide-[#f3effb] text-sm">{i.transactions.map((t: any) => <li key={t.id} className="flex justify-between px-5 py-2.5"><span><b className="uppercase">{t.gateway}</b> <span className="font-mono text-xs text-mute">{t.gatewayTxnId.slice(0, 22)}</span><div className="text-xs text-mute">{date(t.createdAt, true)} · {t.type}</div></span><b>{money(t.amount, t.currency)}</b></li>)}{!i.transactions.length && <li className="px-5 py-4 text-mute">None</li>}</ul>
+            <ul className="divide-y divide-[#f3effb] text-sm">{i.transactions.map((t: any) => <li key={t.id} className="flex justify-between px-5 py-2.5"><span><b className="uppercase">{t.gateway}</b> <span className="font-mono text-xs text-mute">{t.gatewayTxnId.slice(0, 22)}</span><div className="text-xs text-mute">{date(t.createdAt, true)} · {t.type}</div></span><span className="text-right"><b>{money(t.amount, t.currency)}</b><span className="mt-0.5 flex justify-end gap-2.5 text-[11px] font-bold"><button className="text-primary-dark" onClick={() => setTxEdit({ ...t, invoice: { id: i.id, number: i.number, proformaNumber: i.proformaNumber } })}>Edit</button><button className="text-rose-600" onClick={() => setTxDel({ ...t, invoice: { id: i.id, number: i.number, proformaNumber: i.proformaNumber } })}>Delete</button></span></span></li>)}{!i.transactions.length && <li className="px-5 py-4 text-mute">None</li>}</ul>
           </Card>
           {i.creditNotes.length > 0 && <Card title="Credit notes" pad={false}><ul className="divide-y text-sm">{i.creditNotes.map((c: any) => <li key={c.id} className="flex justify-between px-5 py-2.5"><span>{c.number}<div className="text-xs text-mute">{c.reason}</div></span><b>{money(c.amount, i.currency)}</b></li>)}</ul></Card>}
           {i.paymentIntents.length > 0 && <Card title="Payment attempts" pad={false}><ul className="divide-y text-xs">{i.paymentIntents.map((p: any) => <li key={p.id} className="flex justify-between px-5 py-2"><span>{p.gateway} · {date(p.createdAt, true)}{p.reference && ` · ref ${p.reference}`}</span><Badge status={p.status} /></li>)}</ul></Card>}
         </div>
       </div>
       <PayModal open={pay} onClose={() => setPay(false)} id={id} due={i.total - i.amountPaid} currency={i.currency} onDone={reload} />
+      <EditTransactionModal txn={txEdit} onClose={() => setTxEdit(null)} onDone={reload} />
+      <DeleteTransactionModal txn={txDel} onClose={() => setTxDel(null)} onDone={reload} />
       <RefundModal open={refund} onClose={() => setRefund(false)} id={id} onDone={reload} />
       {edit && <EditModal inv={i} sellerState={data?.company?.stateCode ?? null} onClose={() => setEdit(false)} onDone={() => { setEdit(false); reload(); }} />}
       {deleting && <DeleteInvoiceModal inv={i} onClose={() => setDeleting(false)} onDone={() => router.push("/admin/invoices")} />}
