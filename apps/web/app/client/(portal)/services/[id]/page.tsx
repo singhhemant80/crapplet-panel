@@ -87,9 +87,9 @@ export default function ServicePage() {
           {svc.status === "ACTIVE" && svc.billingCycle !== "ONETIME" && !svc.resellerId && <Button size="sm" variant="outline" icon="upgrade" href={`/client/services/${id}/upgrade`}>Upgrade plan</Button>}
         </>}
         stats={[
-          ["Purchased on", date(svc.registrationDate), `Service #${String(svc.id).slice(-6).toUpperCase()}`],
+          ["Purchased on", date(svc.registrationDate, true), `Service #${String(svc.id).slice(-6).toUpperCase()}`],
           ended
-            ? [svc.status === "CANCELLED" ? "Cancelled on" : "Terminated on", svc.terminationDate ? date(svc.terminationDate) : "—", svc.terminationReason ? <span key="r" className="line-clamp-1" title={svc.terminationReason}>{svc.terminationReason}</span> : undefined]
+            ? [svc.status === "CANCELLED" ? "Cancelled on" : "Terminated on", svc.terminationDate ? date(svc.terminationDate, true) : "—", svc.terminationReason ? <span key="r" className="line-clamp-1" title={svc.terminationReason}>{svc.terminationReason}</span> : undefined]
             : svc.billingCycle === "ONETIME" ? ["Renewal", "None", "One-time purchase"]
             : ["Next renewal", date(svc.nextDueDate), <span key="d" className={cx(days !== null && days < 0 ? "font-bold text-rose-600" : days !== null && days <= 7 ? "font-bold text-amber-600" : "")}>{days === null ? "—" : days < 0 ? `${-days} days overdue` : days === 0 ? "Due today" : `in ${days} days`}</span>],
           ["Billing cycle", CYCLES[svc.billingCycle] ?? svc.billingCycle],
@@ -112,7 +112,7 @@ export default function ServicePage() {
       ))}
       {ended && (
         <Alert tone="info" className="mb-5">
-          This service was {svc.status === "CANCELLED" ? "cancelled" : "terminated"}{svc.terminationDate ? <> on <b>{date(svc.terminationDate)}</b></> : ""}.{svc.terminationReason ? <> Reason: <b>{svc.terminationReason}</b>.</> : ""} It's no longer billed. <Link href="/client/tickets/new" className="font-bold underline">Contact support</Link> if you think this is a mistake, or <Link href="/order" className="font-bold underline">order a new one</Link>.
+          This service was {svc.status === "CANCELLED" ? "cancelled" : "terminated"}{svc.terminationDate ? <> on <b>{date(svc.terminationDate, true)}</b></> : ""}.{svc.terminationReason ? <> Reason: <b>{svc.terminationReason}</b>.</> : ""} It's no longer billed. <Link href="/client/tickets/new" className="font-bold underline">Contact support</Link> if you think this is a mistake, or <Link href="/order" className="font-bold underline">order a new one</Link>.
         </Alert>
       )}
       {svc.status === "SUSPENDED" && (
@@ -270,12 +270,16 @@ export default function ServicePage() {
             <dt className="text-mute">Billing cycle</dt>
             <dd className="font-semibold text-ink">{CYCLES[svc.billingCycle]}</dd>
             <dt className="text-mute">Purchased on</dt>
-            <dd className="font-semibold text-ink">{date(svc.registrationDate)}</dd>
+            <dd className="font-semibold text-ink">{date(svc.registrationDate, true)}</dd>
+            {svc.status === "SUSPENDED" && svc.suspendedAt && <>
+              <dt className="text-mute">Suspended on</dt>
+              <dd className="font-semibold text-rose-600">{date(svc.suspendedAt, true)}</dd>
+            </>}
             <dt className="text-mute">Recurring</dt>
             <dd className="font-semibold text-ink">{money(svc.recurringAmount, svc.currency)}{svc.currency === "INR" ? " + GST" : ""}</dd>
             {ended ? <>
               <dt className="text-mute">{svc.status === "CANCELLED" ? "Cancelled on" : "Terminated on"}</dt>
-              <dd className="font-semibold text-ink">{svc.terminationDate ? date(svc.terminationDate) : "—"}</dd>
+              <dd className="font-semibold text-ink">{svc.terminationDate ? date(svc.terminationDate, true) : "—"}</dd>
               <dt className="text-mute">Reason</dt>
               <dd className="font-semibold text-ink">{svc.terminationReason ?? "—"}</dd>
             </> : <>

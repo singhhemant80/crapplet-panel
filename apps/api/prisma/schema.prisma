@@ -794,6 +794,8 @@ model Service {
   virtType         VirtType?
   ipv6Address      String?
   suspendReason    String?
+  /// when it was last suspended (set by the database whenever the status becomes SUSPENDED, cleared on unsuspend)
+  suspendedAt      DateTime?
   overrideAutoSuspend Boolean    @default(false)
   resellerId       String? // created by a reseller for their customer
   reseller         Reseller?     @relation(fields: [resellerId], references: [id])

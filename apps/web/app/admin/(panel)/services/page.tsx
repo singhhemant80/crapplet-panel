@@ -40,7 +40,7 @@ function Services() {
         <Select className="h-10" value={cycle} onChange={(e) => { setCycle(e.target.value); setPage(1); }}><option value="">Any billing cycle</option>{[["MONTHLY", "Monthly"], ["QUARTERLY", "Quarterly"], ["SEMIANNUAL", "Half-yearly"], ["ANNUAL", "Yearly"], ["BIENNIAL", "2 years"], ["TRIENNIAL", "3 years"], ["ONETIME", "One-time"]].map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select>
       </div>
       <div className="mb-4">
-        <DateRangeFilter className="max-w-2xl" value={range} onChange={(r) => { setRange(r); setPage(1); }} fields={[["created", "Created"], ["due", "Next due"], ["terminated", "Terminated"]]} field={dateField} onField={(f) => { setDateField(f); setPage(1); }} />
+        <DateRangeFilter className="max-w-2xl" value={range} onChange={(r) => { setRange(r); setPage(1); }} fields={[["created", "Purchased"], ["due", "Next due"], ["suspended", "Suspended"], ["terminated", "Terminated"]]} field={dateField} onField={(f) => { setDateField(f); setPage(1); }} />
       </div>
       <BulkBar count={pick.sel.length} onClear={pick.clear}>
         <RemindButton ids={pick.sel} path="/admin/reminders/suspended" what="Payment reminder" confirmText={`Send a "pay to restore your service" reminder for the ${pick.sel.length} selected service(s)?\nOnly suspended services with an unpaid invoice get one — the rest are skipped.`} onDone={() => { pick.clear(); reload(); }} />
@@ -49,7 +49,7 @@ function Services() {
       <Card pad={false}>
         {loading ? <Loading /> : (
           <>
-            <Table head={[<Check key="all" label="Select all on this page" checked={pick.allOn(pageIds)} onChange={(on) => pick.togglePage(pageIds, on)} />, "Service", "Customer", "IP", "Server / VMID", "Status", "Recurring", "Next due"]}>
+            <Table head={[<Check key="all" label="Select all on this page" checked={pick.allOn(pageIds)} onChange={(on) => pick.togglePage(pageIds, on)} />, "Service", "Customer", "IP", "Server / VMID", "Status", "Recurring", "Next due", "Purchased"]}>
               {data.services.map((s: any) => (
                 <tr key={s.id} className={pick.has(s.id) ? "bg-primary-tint/70" : "hover:bg-primary-tint"}>
                   <Td><Check label={`Select ${s.hostname ?? s.product.name}`} checked={pick.has(s.id)} onChange={(on) => pick.toggle(s.id, on)} /></Td>
@@ -60,6 +60,11 @@ function Services() {
                   <Td><div className="flex flex-col items-start gap-1"><Badge status={s.status} />{s.remoteId && ["ACTIVE", "SUSPENDED"].includes(s.status) && live.states[s.id]?.state !== "unknown" && !(!live.loading && !live.states[s.id]) && <LiveBadge state={live.states[s.id]?.state} reason={live.states[s.id]?.reason} loading={live.loading} />}{s.failure && <span className="max-w-[220px] text-[11.5px] font-semibold leading-snug text-rose-700" title={s.failure.cause}>{s.failure.title}</span>}</div></Td>
                   <Td>{money(s.recurringAmount, s.currency)}</Td>
                   <Td className="whitespace-nowrap text-mute">{date(s.nextDueDate)}</Td>
+                  <Td className="whitespace-nowrap text-xs text-mute">
+                    {date(s.registrationDate, true)}
+                    {s.status === "SUSPENDED" && s.suspendedAt && <div className="font-semibold text-rose-600" title={s.suspendReason ?? undefined}>Suspended {date(s.suspendedAt, true)}</div>}
+                    {["TERMINATED", "CANCELLED"].includes(s.status) && s.terminationDate && <div className="font-semibold text-slate-600" title={s.terminationReason ?? undefined}>{s.status === "CANCELLED" ? "Cancelled" : "Terminated"} {date(s.terminationDate, true)}</div>}
+                  </Td>
                 </tr>
               ))}
             </Table>

@@ -33,7 +33,7 @@ export default function AdminService() {
   const [terminating, setTerminating] = useState(false);
   useEffect(() => {
     if (["ACTIVE", "SUSPENDED"].includes(data?.service?.status) && data.service.remoteId) api(`/admin/services/${id}/live`).then((r) => setLive(r.live)).catch(() => {});
-    if (data?.service) setEdit({ nextDueDate: data.service.nextDueDate?.slice(0, 10) ?? "", recurringAmount: data.service.recurringAmount / 100, billingCycle: data.service.billingCycle, hostname: data.service.hostname ?? "", overrideAutoSuspend: data.service.overrideAutoSuspend, autoRenew: data.service.autoRenew !== false, osTemplateId: data.service.osTemplateId ?? "", notes: data.service.notes ?? "", node: data.service.node ?? "", serverId: data.service.serverId ?? data.service.server?.id ?? "", remoteId: data.service.remoteId ?? "", terminationDate: data.service.terminationDate?.slice(0, 10) ?? "", terminationReason: data.service.terminationReason ?? "" });
+    if (data?.service) setEdit({ registrationDate: localInput(data.service.registrationDate), nextDueDate: data.service.nextDueDate?.slice(0, 10) ?? "", recurringAmount: data.service.recurringAmount / 100, billingCycle: data.service.billingCycle, hostname: data.service.hostname ?? "", overrideAutoSuspend: data.service.overrideAutoSuspend, autoRenew: data.service.autoRenew !== false, osTemplateId: data.service.osTemplateId ?? "", notes: data.service.notes ?? "", node: data.service.node ?? "", serverId: data.service.serverId ?? data.service.server?.id ?? "", remoteId: data.service.remoteId ?? "", terminationDate: localInput(data.service.terminationDate) ?? "", terminationReason: data.service.terminationReason ?? "" });
   }, [data, id]);
   if (loading || !data || !edit) return <Loading />;
   const s = data.service;
@@ -52,12 +52,14 @@ export default function AdminService() {
   const refreshLive = () => api(`/admin/services/${id}/live`).then((x) => setLive(x.live)).catch(() => {});
   const P = s.product;
   const facts: [string, React.ReactNode, string?][] = [
-    ["Purchased", date(s.registrationDate), s.order ? `order ${s.order.number}` : undefined],
+    ["Purchased", date(s.registrationDate, true), s.order ? `order ${s.order.number}` : undefined],
+    ...(s.status === "SUSPENDED" ? [["Suspended", date(s.suspendedAt, true), s.suspendReason ?? undefined] as [string, React.ReactNode, string?]] : []),
+    ...(["TERMINATED", "CANCELLED"].includes(s.status) ? [[s.status === "CANCELLED" ? "Cancelled" : "Terminated", date(s.terminationDate, true), s.terminationReason ?? undefined] as [string, React.ReactNode, string?]] : []),
     ["Next due", s.nextDueDate ? date(s.nextDueDate) : "—", days == null ? undefined : days < 0 ? `${-days} days overdue` : days === 0 ? "due today" : `in ${days} days`],
     ["Billing cycle", CYCLES[s.billingCycle] ?? s.billingCycle],
     ["Recurring", money(s.recurringAmount, s.currency), s.currency === "INR" ? "+ GST" : undefined],
     ["First payment", money(s.firstAmount, s.currency)],
-    ["Service age", (() => { const d = Math.max(0, Math.floor((Date.now() - new Date(s.registrationDate).getTime()) / 86400_000)); return `${d} day${d === 1 ? "" : "s"}`; })(), s.terminationDate ? `ended ${date(s.terminationDate)}` : undefined],
+    ["Service age", (() => { const d = Math.max(0, Math.floor((Date.now() - new Date(s.registrationDate).getTime()) / 86400_000)); return `${d} day${d === 1 ? "" : "s"}`; })(), s.terminationDate ? `ended ${date(s.terminationDate, true)}` : undefined],
   ];
   return (
     <>
@@ -110,7 +112,7 @@ export default function AdminService() {
       )}
       {s.status === "FAILED" && <FailurePanel s={s} />}
       {s.status === "SUSPENDED" && <Alert tone="warn" className="mb-6"><b>Suspended</b>{s.suspendReason ? ` — ${s.suspendReason}` : ""}</Alert>}
-      {["TERMINATED", "CANCELLED"].includes(s.status) && <Alert tone="info" className="mb-6"><b>{s.status === "CANCELLED" ? "Cancelled" : "Terminated"}{s.terminationDate ? ` on ${date(s.terminationDate)}` : ""}</b>{s.terminationReason ? ` — ${s.terminationReason}` : " — no reason recorded (add one under Billing & overrides)"}</Alert>}
+      {["TERMINATED", "CANCELLED"].includes(s.status) && <Alert tone="info" className="mb-6"><b>{s.status === "CANCELLED" ? "Cancelled" : "Terminated"}{s.terminationDate ? ` on ${date(s.terminationDate, true)}` : ""}</b>{s.terminationReason ? ` — ${s.terminationReason}` : " — no reason recorded (add one under Billing & overrides)"}</Alert>}
       {terminating && <TerminateModal hosting={isHosting} username={s.username} onClose={() => setTerminating(false)} onConfirm={(reason) => { setTerminating(false); act("terminate", { reason }); }} />}
       {isVps && ended && <RecreatePanel s={s} onDone={reload} />}
       {(ended || (!isVps && !isHosting && ["FAILED"].includes(s.status))) && <ReactivatePanel s={s} automated={isVps || isHosting} onDone={reload} />}
@@ -335,15 +337,16 @@ export default function AdminService() {
                 <Field label="Node"><Input value={edit.node} onChange={(e) => setEdit({ ...edit, node: e.target.value })} /></Field>
               )}
               {!isColo && !isIp && <Field label="VMID / VPS id"><Input value={edit.remoteId} onChange={(e) => setEdit({ ...edit, remoteId: e.target.value })} /></Field>}
+              <Field label="Purchased on" className="sm:col-span-2 xl:col-span-1 2xl:col-span-2"><Input type="datetime-local" value={edit.registrationDate} onChange={(e) => setEdit({ ...edit, registrationDate: e.target.value })} /></Field>
               <div className="sm:col-span-2 xl:col-span-1 2xl:col-span-2"><Toggle checked={edit.overrideAutoSuspend} onChange={(v) => setEdit({ ...edit, overrideAutoSuspend: v })} label="Exempt from automatic suspension" /></div>
               {s.billingCycle !== "ONETIME" && <div className="sm:col-span-2 xl:col-span-1 2xl:col-span-2"><Toggle checked={edit.autoRenew} onChange={(v) => setEdit({ ...edit, autoRenew: v })} label="Auto-renew" /><p className="mt-1 text-xs text-mute">{edit.autoRenew ? "Renewals are paid from wallet credit / AutoPay." : "Renewal invoices are still sent; the customer pays them by hand."}</p></div>}
               {["TERMINATED", "CANCELLED"].includes(s.status) && <>
-                <Field label={s.status === "CANCELLED" ? "Cancelled on" : "Terminated on"}><Input type="date" value={edit.terminationDate} onChange={(e) => setEdit({ ...edit, terminationDate: e.target.value })} /></Field>
+                <Field label={s.status === "CANCELLED" ? "Cancelled on" : "Terminated on"}><Input type="datetime-local" value={edit.terminationDate} onChange={(e) => setEdit({ ...edit, terminationDate: e.target.value })} /></Field>
                 <Field label="Reason (the customer sees it)" className="sm:col-span-2 xl:col-span-1 2xl:col-span-2"><Input value={edit.terminationReason} maxLength={300} placeholder="e.g. Non-payment, Cancelled at customer's request" onChange={(e) => setEdit({ ...edit, terminationReason: e.target.value })} /></Field>
               </>}
               <Field label="Staff notes" className="sm:col-span-2 xl:col-span-1 2xl:col-span-2"><Textarea rows={3} value={edit.notes} onChange={(e) => setEdit({ ...edit, notes: e.target.value })} /></Field>
             </div>
-            <Button className="mt-4 w-full" icon="save" onClick={() => api(`/admin/services/${id}`, { method: "PUT", body: { ...edit, serverId: (edit.serverId || null) === (s.serverId ?? s.server?.id ?? null) || !(P.provisioner === "VIRTUALIZOR" || P.provisioner === "PROXMOX") ? undefined : edit.serverId || null, osTemplateId: s.remoteId && ["ACTIVE", "SUSPENDED"].includes(s.status) ? undefined : edit.osTemplateId || null, hostname: edit.hostname || undefined, nextDueDate: edit.nextDueDate || null, recurringAmount: Math.round(Number(edit.recurringAmount) * 100), node: edit.node || null, remoteId: edit.remoteId || null, ...(["TERMINATED", "CANCELLED"].includes(s.status) ? { terminationDate: edit.terminationDate || null, terminationReason: edit.terminationReason.trim() || null } : { terminationDate: undefined, terminationReason: undefined }) } }).then((r) => { const iv = r?.invoices; toast.success(iv && iv.cancelled.length + iv.trimmed.length ? `Saved — ${iv.cancelled.length} unpaid invoice(s) cancelled${iv.trimmed.length ? `, ${iv.trimmed.length} adjusted` : ""}${iv.skipped.length ? `, ${iv.skipped.length} part-paid left for review` : ""}` : "Saved"); reload(); }).catch((e) => toast.error(e.message))}>Save changes</Button>
+            <Button className="mt-4 w-full" icon="save" onClick={() => api(`/admin/services/${id}`, { method: "PUT", body: { ...edit, registrationDate: edit.registrationDate && edit.registrationDate !== localInput(s.registrationDate) ? new Date(edit.registrationDate).toISOString() : undefined, serverId: (edit.serverId || null) === (s.serverId ?? s.server?.id ?? null) || !(P.provisioner === "VIRTUALIZOR" || P.provisioner === "PROXMOX") ? undefined : edit.serverId || null, osTemplateId: s.remoteId && ["ACTIVE", "SUSPENDED"].includes(s.status) ? undefined : edit.osTemplateId || null, hostname: edit.hostname || undefined, nextDueDate: edit.nextDueDate || null, recurringAmount: Math.round(Number(edit.recurringAmount) * 100), node: edit.node || null, remoteId: edit.remoteId || null, ...(["TERMINATED", "CANCELLED"].includes(s.status) ? { terminationDate: edit.terminationDate ? new Date(edit.terminationDate).toISOString() : null, terminationReason: edit.terminationReason.trim() || null } : { terminationDate: undefined, terminationReason: undefined }) } }).then((r) => { const iv = r?.invoices; toast.success(iv && iv.cancelled.length + iv.trimmed.length ? `Saved — ${iv.cancelled.length} unpaid invoice(s) cancelled${iv.trimmed.length ? `, ${iv.trimmed.length} adjusted` : ""}${iv.skipped.length ? `, ${iv.skipped.length} part-paid left for review` : ""}` : "Saved"); reload(); }).catch((e) => toast.error(e.message))}>Save changes</Button>
             <RenewalPromo s={s} onDone={reload} />
           </Card>
 
@@ -587,7 +590,7 @@ function RecreatePanel({ s, onDone }: { s: any; onDone: () => void }) {
     <div className="mb-6 rounded-2xl border border-slate-200 bg-slate-50 p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="font-extrabold text-ink">This service was {s.status === "TERMINATED" ? "terminated" : "cancelled"}{s.terminationDate ? ` on ${new Date(s.terminationDate).toLocaleDateString("en-IN", { dateStyle: "medium" })}` : ""}</div>
+          <div className="font-extrabold text-ink">This service was {s.status === "TERMINATED" ? "terminated" : "cancelled"}{s.terminationDate ? ` on ${date(s.terminationDate, true)}` : ""}</div>
           <p className="text-sm text-slate-600">You can build a new VPS for the same order{s.order ? ` (${s.order.number})` : ""} — same customer, plan and billing record. The old VPS isn't brought back.</p>
         </div>
         {!open && <Button icon="add_circle" onClick={() => setOpen(true)}>Create a new VPS</Button>}
@@ -817,4 +820,11 @@ function IpBlockCard({ s, onSaved }: { s: any; onSaved: () => void }) {
       </div>
     </Card>
   );
+}
+
+/** a date → the value a datetime-local input wants, in the browser's time */
+function localInput(d?: string | null) {
+  if (!d) return "";
+  const x = new Date(d);
+  return new Date(x.getTime() - x.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 }

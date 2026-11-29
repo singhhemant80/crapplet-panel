@@ -659,7 +659,7 @@ adminCore.get(
       ...(str(req.query.cycle) ? { billingCycle: str(req.query.cycle) as "MONTHLY" } : {}),
       ...(str(req.query.type) ? { product: { type: str(req.query.type) as "VPS_LINUX" } } : {}),
       // date filter: created (default), next due, or terminated
-      ...((r) => (r ? { [({ due: "nextDueDate", terminated: "terminationDate" } as Record<string, string>)[str(req.query.dateField)] ?? "createdAt"]: r } : {}))(dateRange(req.query)),
+      ...((r) => (r ? { [({ due: "nextDueDate", terminated: "terminationDate", suspended: "suspendedAt" } as Record<string, string>)[str(req.query.dateField)] ?? "createdAt"]: r } : {}))(dateRange(req.query)),
       ...(q ? serviceWhere(q) : {}),
     };
     const [rows, total] = await Promise.all([
@@ -1045,6 +1045,8 @@ adminCore.put(
         autoRenew: z.boolean().optional(),
         notes: z.string().max(5000).optional(),
         terminationDate: z.coerce.date().nullable().optional(),
+        /** when it was purchased (WHMCS "registration date") */
+        registrationDate: z.coerce.date().refine((d) => d.getTime() <= Date.now() + 86400_000, "Purchase date can't be in the future").optional(),
         terminationReason: z.string().trim().max(300).nullable().optional(),
         /** colocation: where the customer's equipment sits (staff-maintained, shown to the customer) */
         colo: z
