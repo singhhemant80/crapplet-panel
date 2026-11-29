@@ -6,8 +6,8 @@ import { OsLogo } from "@/components/os-logo";
 import Link from "next/link";
 import { Suspense, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { CYCLES, date, gb, money } from "@/lib/api";
-import { Badge, Copy, Icon, Input, Loading, cx, useApi } from "@/components/ui";
+import { api, CYCLES, date, gb, money } from "@/lib/api";
+import { Badge, Copy, Icon, Input, Loading, cx, toast, useApi } from "@/components/ui";
 
 const TABS: [string, string][] = [
   ["", "All"],
@@ -98,8 +98,8 @@ function Services() {
               const ip = s.ips.find((i: any) => i.isPrimary)?.address ?? s.ips[0]?.address;
               const kind = kindOf(s);
               return (
-                <li key={s.id}>
-                  <Link href={`/client/services/${s.id}`} className="group flex flex-wrap items-center gap-4 px-5 py-4 hover:bg-[#fbf9ff] sm:flex-nowrap">
+                <li key={s.id} className="flex items-center hover:bg-[#fbf9ff]">
+                  <Link href={`/client/services/${s.id}`} className="group flex min-w-0 flex-1 flex-wrap items-center gap-4 py-4 pl-5 pr-3 sm:flex-nowrap">
                     <KindIcon kind={kind} os={s.osTemplate} />
                     <span className="min-w-0 flex-1"><span className="block truncate font-bold text-ink group-hover:text-primary-dark">{s.product.name}</span><span className="block truncate text-xs text-mute">{s.hostname ?? "—"}</span></span>
                     <span className="hidden w-36 font-mono text-[12.5px] text-slate-700 md:block">{ip ?? "—"}</span>
@@ -110,6 +110,7 @@ function Services() {
                     </span>
                     <Icon name="chevron_right" className="text-mute" />
                   </Link>
+                  <span className="flex w-28 shrink-0 flex-col items-center gap-0.5 pr-4 text-[11px] font-semibold text-mute">{renewable(s) ? <><AutoRenewSwitch s={s} />Auto-renew</> : null}</span>
                 </li>
               );
             })}
@@ -126,6 +127,29 @@ function KindIcon({ kind, os, size = 44 }: { kind: string; os?: any; size?: numb
     <span className={cx("grid shrink-0 place-items-center rounded-xl", kind === "hosting" ? "bg-sky-50 text-sky-600" : kind === "vps" ? "bg-primary-soft text-primary-dark" : "bg-slate-100 text-slate-600")} style={{ width: size, height: size }}>
       <Icon name={kind === "hosting" ? "language" : kind === "vps" ? "terminal" : "widgets"} />
     </span>
+  );
+}
+
+const renewable = (s: any) => s.billingCycle !== "ONETIME" && !["TERMINATED", "CANCELLED"].includes(s.status);
+
+/** auto-renew on: renewals are paid from wallet credit / AutoPay; off: the customer pays each renewal invoice */
+function AutoRenewSwitch({ s }: { s: any }) {
+  const [on, setOn] = useState(s.autoRenew !== false);
+  const [busy, setBusy] = useState(false);
+  const flip = () => {
+    if (busy) return;
+    const v = !on;
+    setOn(v);
+    setBusy(true);
+    api(`/client/services/${s.id}/autorenew`, { method: "PUT", body: { autoRenew: v } })
+      .then(() => { s.autoRenew = v; toast.success(`${s.hostname ?? s.product.name}: auto-renew ${v ? "on" : "off — you'll pay renewals yourself"}`); })
+      .catch((e) => { setOn(!v); toast.error(e.message); })
+      .finally(() => setBusy(false));
+  };
+  return (
+    <button type="button" role="switch" aria-checked={on} aria-label="Auto-renew" title={on ? "Auto-renew is on" : "Auto-renew is off"} onClick={flip} disabled={busy} className={cx("relative h-6 w-11 shrink-0 rounded-full transition disabled:opacity-60", on ? "bg-primary-dark" : "bg-slate-300")}>
+      <span className={cx("absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all", on ? "left-[22px]" : "left-0.5")} />
+    </button>
   );
 }
 
@@ -177,6 +201,15 @@ function ServiceCard({ s, st }: { s: any; st?: { state: string; reason?: string 
           <div className="mt-0.5 flex min-w-0 items-center gap-1.5 font-bold text-ink">{kind === "vps" && s.osTemplate && <OsLogo os={s.osTemplate} size={20} className="rounded-md" />}<span className="truncate">{kind === "vps" ? s.osTemplate?.name ?? "—" : CYCLES[s.billingCycle]}</span></div>
         </div>
       </div>
+      {renewable(s) && (
+        <div className="mx-5 mt-3 flex items-center justify-between gap-3 rounded-xl bg-[#fbf9ff] px-3 py-2 text-xs">
+          <span className="min-w-0">
+            <b className="text-ink">Auto-renew</b>
+            <span className="block truncate text-mute">{s.autoRenew !== false ? "Renewals paid from wallet / AutoPay" : "You pay each renewal yourself"}</span>
+          </span>
+          <AutoRenewSwitch s={s} />
+        </div>
+      )}
       <div className="mt-auto flex items-center justify-between gap-3 px-5 py-4">
         <div className="min-w-0 text-xs [&>div]:truncate">
           <div className="font-bold text-ink">{money(s.recurringAmount, s.currency)} <span className="font-medium text-mute">/ {CYCLES[s.billingCycle]?.toLowerCase()}</span></div>
