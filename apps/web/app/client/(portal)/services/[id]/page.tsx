@@ -1,6 +1,7 @@
 "use client";
 import { blockInfo, serviceBlock } from "@/lib/ip-block";
 import { IpHistory } from "@/components/ip-history";
+import { ClientServerMgmt } from "@/components/server-mgmt";
 import { bandwidth } from "@/lib/units";
 import { POWER_TONE } from "@/components/power-tones";
 import { ReinstallModal } from "@/components/reinstall-modal";
@@ -314,6 +315,7 @@ export default function ServicePage() {
         )}
       </div>
 
+      {svc.mgmt && <div className="mt-6"><ClientServerMgmt svc={svc} /></div>}
       {isVps && <IpHistory url={`/client/services/${id}/ip-history`} className="mt-6" />}
 
       <ServiceInvoices invoices={data.invoices} />

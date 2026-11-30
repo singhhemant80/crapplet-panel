@@ -716,7 +716,8 @@ adminCore.get(
     const logs = rest.logs.map((l) => (l.success ? l : { ...l, explain: explainProvisionError(l.message, ctx) }));
     const lastFail = logs.find((l) => !l.success) as (typeof logs)[number] & { explain?: ReturnType<typeof explainProvisionError> };
     const failure = s.status === "FAILED" ? lastFail?.explain ?? explainProvisionError(null, ctx) : null;
-    res.json({ service: { ...rest, logs, failure, nodeName: nodeRow?.name ?? s.node ?? null, server: server ? { id: server.id, name: server.name, type: server.type, hostname: server.hostname, nameservers: server.nameservers } : null, hasPassword: !!passwordEnc }, invoices });
+    const { redactConfig } = await import("../colocation/bmc");
+    res.json({ service: { ...redactConfig(rest), logs, failure, nodeName: nodeRow?.name ?? s.node ?? null, server: server ? { id: server.id, name: server.name, type: server.type, hostname: server.hostname, nameservers: server.nameservers } : null, hasPassword: !!passwordEnc }, invoices });
   }),
 );
 

@@ -272,7 +272,9 @@ clientRouter.get(
     // IP block / IP pool: the leased range (filled in by staff), shown instead of server details
     const pg = await prisma.product.findUnique({ where: { id: s.productId }, select: { moduleConfig: true, group: { select: { name: true } } } });
     const ipBlock = isIpBlockProduct({ ...s.product, groupName: pg?.group?.name, moduleConfig: pg?.moduleConfig }) ? { ...((cfg.ipBlock ?? {}) as Record<string, string>) } : null;
-    res.json({ service: { ...s, hasPassword: !!passwordEnc, config: { requestedIp: cfg.requestedIpId ? true : false }, colo, ipBlock }, invoices, logs, busy: !!busy, unpaidInvoiceId: unpaid?.id ?? null });
+    // colocation / dedicated: network details, hardware, BMC (what staff share)
+    const { customerColoExtras } = await import("../colocation/routes");
+    res.json({ service: { ...s, hasPassword: !!passwordEnc, config: { requestedIp: cfg.requestedIpId ? true : false }, colo, ipBlock, mgmt: customerColoExtras(cfg) }, invoices, logs, busy: !!busy, unpaidInvoiceId: unpaid?.id ?? null });
   }),
 );
 

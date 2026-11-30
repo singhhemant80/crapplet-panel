@@ -9,6 +9,7 @@ import { NodeSelect } from "@/components/admin/node-select";
 import { HypervisorSelect } from "@/components/admin/hypervisor-select";
 import { blockInfo, isIpBlockService, parseCidr, serviceBlock } from "@/lib/ip-block";
 import { IpHistory } from "@/components/ip-history";
+import { AdminServerMgmt } from "@/components/server-mgmt";
 import { RenewalPromo } from "@/components/admin/renewal-promo";
 import { ChangePlanButton } from "@/components/admin/change-plan";
 import { VirtualizorCheck } from "@/components/admin/virtualizor-check";
@@ -274,7 +275,8 @@ export default function AdminService() {
             ) : <p className="p-5 text-sm text-mute">No invoices yet.</p>}
           </Card>
 
-          {(isVps || isIp) && <IpHistory url={`/admin/services/${id}/ip-history`} admin />}
+          {["COLOCATION", "DEDICATED", "GPU", "CUSTOM"].includes(P.type) && <AdminServerMgmt s={s} onSaved={reload} />}
+          {(isVps || isIp || isColo) && <IpHistory url={`/admin/services/${id}/ip-history`} admin />}
           <Card title="Activity log" pad={false}>
             <ul className="max-h-96 divide-y divide-[#f3effb] overflow-y-auto text-sm">
               {s.logs.map((l: any) => (
