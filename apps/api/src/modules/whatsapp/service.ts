@@ -5,6 +5,9 @@
  *   meta — the official WhatsApp Business Cloud API (graph.facebook.com). Business-initiated messages
  *          must use an approved template; free text only reaches a client who messaged you in the
  *          last 24 hours.
+ *   aisensy — AiSensy's API campaigns (backend.aisensy.com): each notification goes out through a
+ *          "API campaign" (one per approved template); the panel sends the campaign name and the
+ *          template's variables in order. AiSensy can't send free text through its API.
  *   http — any WhatsApp gateway with an HTTP API (Interakt, AiSensy, WATI, UltraMsg, Wablas, …):
  *          URL / headers / body are templates with {{phone}}, {{message}} and {{token}}.
  *
@@ -18,7 +21,7 @@ import { decrypt, encrypt } from "../../lib/crypto";
 import { getSettings } from "../../lib/settings";
 import { whatsappQueue } from "../../jobs/queues";
 
-export type Provider = "meta" | "http";
+export type Provider = "meta" | "aisensy" | "http";
 export interface EventConfig {
   enabled: boolean;
   text: string;
@@ -26,6 +29,8 @@ export interface EventConfig {
   metaTemplate?: string;
   metaLanguage?: string;
   metaParams?: string;
+  /** aisensy: the API campaign's name (params: metaParams) */
+  campaign?: string;
 }
 export interface WhatsappConfig {
   enabled: boolean;
@@ -56,6 +61,27 @@ export const WHATSAPP_EVENTS: Record<string, { name: string; group: string; vars
   "auth.welcome": { name: "Welcome", group: "Account", vars: ["name"], on: false, text: "Welcome to {{companyName}}, {{name}}! Your client area: {{clientAreaLink}}" },
 };
 
+/**
+ * The approved AiSensy / Meta templates and their variables in order (see docs: one API campaign per
+ * template, named the same). Used as defaults; staff can change them per notification.
+ */
+export const TEMPLATE_DEFAULTS: Record<string, { template: string; params: string }> = {
+  "order.confirmation": { template: "order_confirmation", params: "name, orderNumber, total" },
+  "invoice.created": { template: "invoice_created", params: "name, invoiceNumber, total, dueDate, payLink" },
+  "invoice.paid": { template: "payment_received", params: "name, total, invoiceNumber" },
+  "invoice.reminder": { template: "invoice_reminder", params: "name, invoiceNumber, total, dueDate, payLink" },
+  "invoice.overdue": { template: "invoice_overdue", params: "name, invoiceNumber, total, dueDate, payLink" },
+  "service.renewal_reminder": { template: "service_renewal_reminder", params: "name, productName, dueDate" },
+  "service.vps_ready": { template: "vps_order_ready", params: "name, hostname, ip, os, clientArea" },
+  "service.activated": { template: "service_activated", params: "name, productName, hostname" },
+  "service.suspended": { template: "service_suspended", params: "name, productName, hostname, reason, clientArea" },
+  "service.unsuspended": { template: "service_unsuspended", params: "name, productName, hostname" },
+  "service.terminated": { template: "service_terminated", params: "name, productName, hostname" },
+  "ticket.reply": { template: "ticket_reply", params: "name, ticketNumber, subject, clientArea" },
+  "domain.expiry": { template: "domain_expiry", params: "name, domain, expiryDate, clientArea" },
+  "auth.welcome": { template: "welcome_message", params: "name, clientArea" },
+};
+
 /** variables never sent over WhatsApp */
 const SECRET = /pass(word)?|secret|token|otp|code|link$|url$/i;
 
@@ -72,7 +98,10 @@ export async function getWhatsappConfig(): Promise<WhatsappConfig> {
   const row = await prisma.setting.findUnique({ where: { key: "whatsapp" } });
   const v = (row?.value ?? {}) as Partial<WhatsappConfig>;
   const events: Record<string, EventConfig> = {};
-  for (const [k, d] of Object.entries(WHATSAPP_EVENTS)) events[k] = { enabled: d.on, text: d.text, metaLanguage: "en", ...(v.events?.[k] ?? {}) };
+  for (const [k, d] of Object.entries(WHATSAPP_EVENTS)) {
+    const t = TEMPLATE_DEFAULTS[k];
+    events[k] = { enabled: d.on, text: d.text, metaLanguage: "en", ...(t ? { campaign: t.template, metaParams: t.params } : {}), ...(v.events?.[k] ?? {}) };
+  }
   return { ...DEFAULTS, ...v, meta: { ...DEFAULTS.meta, ...(v.meta ?? {}) }, http: { ...DEFAULTS.http, ...(v.http ?? {}) }, events };
 }
 
@@ -130,6 +159,7 @@ async function messageVars(vars: Record<string, unknown>) {
     ...safe,
     companyName: s.company.brand,
     clientAreaLink: config.appUrl,
+    clientArea: `${config.appUrl}/client`,
     payLink: vars.invoiceId ? `${config.appUrl}/client/invoices/${vars.invoiceId}` : `${config.appUrl}/client/invoices`,
   };
 }
@@ -197,6 +227,31 @@ async function sendMeta(cfg: WhatsappConfig, token: string, to: string, body: st
   return j.messages?.[0]?.id ?? null;
 }
 
+const AISENSY_URL = "https://backend.aisensy.com/campaign/t1/api/v2";
+
+/** a notification with no AiSensy campaign can't go out (AiSensy's API only sends templates) */
+export class NoCampaign extends Error {}
+
+async function sendAisensy(token: string, to: string, ev: EventConfig | undefined, vars: Record<string, unknown>) {
+  if (!token) throw new Error("AiSensy API key is not set");
+  const campaignName = ev?.campaign?.trim();
+  if (!campaignName) throw new NoCampaign("No AiSensy API campaign set for this notification");
+  const templateParams = (ev?.metaParams ?? "").split(",").map((p) => p.trim()).filter(Boolean).map((p) => String(vars[p] ?? "-").slice(0, 1000) || "-");
+  const r = await fetch(AISENSY_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ apiKey: token, campaignName, destination: to, userName: String(vars.name ?? "Customer").slice(0, 100) || "Customer", templateParams, source: "Crapplet panel" }),
+    signal: AbortSignal.timeout(20_000),
+  });
+  const text = await r.text();
+  let j: Record<string, unknown> = {};
+  try {
+    j = JSON.parse(text);
+  } catch {}
+  if (!r.ok || j.success === false || j.success === "false") throw new Error(`AiSensy: ${String(j.message ?? j.errorMessage ?? text).slice(0, 300) || `HTTP ${r.status}`}`);
+  return String(j.submitted_message_id ?? j.messageId ?? j.id ?? "") || null;
+}
+
 async function sendHttp(cfg: WhatsappConfig, token: string, to: string, body: string) {
   if (!cfg.http.url) throw new Error("Gateway URL is not set");
   const url = cfg.http.url.replace(/\{\{\s*phone\s*\}\}/g, encodeURIComponent(to)).replace(/\{\{\s*message\s*\}\}/g, encodeURIComponent(body)).replace(/\{\{\s*token\s*\}\}/g, encodeURIComponent(token));
@@ -237,23 +292,36 @@ export async function deliverWhatsapp(messageId: string, vars: Record<string, un
   }
   const token = cfg.secretEnc ? decrypt(cfg.secretEnc) : "";
   try {
-    const id = cfg.provider === "meta" ? await sendMeta(cfg, token, msg.to, msg.body, cfg.events[msg.event], vars) : await sendHttp(cfg, token, msg.to, msg.body);
+    const id =
+      cfg.provider === "meta" ? await sendMeta(cfg, token, msg.to, msg.body, cfg.events[msg.event], vars)
+      : cfg.provider === "aisensy" ? await sendAisensy(token, msg.to, cfg.events[msg.event], vars)
+      : await sendHttp(cfg, token, msg.to, msg.body);
     await prisma.whatsappMessage.update({ where: { id: msg.id }, data: { status: "SENT", providerId: id, error: null } });
   } catch (e) {
+    if (e instanceof NoCampaign) {
+      // staff messages / notifications without a template can't go through AiSensy — not a failure to retry
+      await prisma.whatsappMessage.update({ where: { id: msg.id }, data: { status: "SKIPPED", error: e.message } });
+      return;
+    }
     await prisma.whatsappMessage.update({ where: { id: msg.id }, data: { status: "FAILED", error: String((e as Error).message).slice(0, 1000) } });
     throw e;
   }
 }
 
 /** Send a test message right away (settings page). */
-export async function testWhatsapp(to: string, text: string) {
+export async function testWhatsapp(to: string, text: string, event?: string) {
   const cfg = await getWhatsappConfig();
   const n = normalizePhone(to, cfg.defaultCountryCode);
   if (!n) throw new Error("Enter a valid mobile number");
   const token = cfg.secretEnc ? decrypt(cfg.secretEnc) : "";
   const msg = await prisma.whatsappMessage.create({ data: { to: n, event: "test", body: text } });
   try {
-    const id = cfg.provider === "meta" ? await sendMeta(cfg, token, n, text, undefined, {}) : await sendHttp(cfg, token, n, text);
+    // AiSensy only sends templates: the test goes out through a notification's campaign with sample values
+    const sample = { name: "Test", orderNumber: "TEST-1", total: "₹1.00", invoiceNumber: "TEST-1", dueDate: "today", payLink: `${config.appUrl}/client/invoices`, productName: "VPS", hostname: "test.example", ip: "203.0.113.10", os: "Ubuntu", reason: "Test", clientArea: `${config.appUrl}/client`, ticketNumber: "1", subject: "Test", domain: "example.com", expiryDate: "today" };
+    const id =
+      cfg.provider === "meta" ? await sendMeta(cfg, token, n, text, undefined, {})
+      : cfg.provider === "aisensy" ? await sendAisensy(token, n, cfg.events[event ?? "order.confirmation"], sample)
+      : await sendHttp(cfg, token, n, text);
     await prisma.whatsappMessage.update({ where: { id: msg.id }, data: { status: "SENT", providerId: id } });
     return { ok: true, id };
   } catch (e) {

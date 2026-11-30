@@ -23,7 +23,7 @@ function WhatsAppPage() {
         subtitle="Send invoices, reminders, overdue notices, service updates and ticket replies to clients on WhatsApp — alongside email."
         badge={<Badge status={c.enabled ? "ACTIVE" : "CANCELLED"}>{c.enabled ? "On" : "Off"}</Badge>}
         stats={[
-          ["Provider", c.provider === "meta" ? "Meta Cloud API" : "HTTP gateway", c.hasToken ? "token saved" : "no token yet"],
+          ["Provider", c.provider === "meta" ? "Meta Cloud API" : c.provider === "aisensy" ? "AiSensy" : "HTTP gateway", c.hasToken ? "token saved" : "no token yet"],
           ["Sent (30 days)", st.SENT ?? 0],
           ["Failed (30 days)", <span key="f" className={st.FAILED ? "text-rose-600" : ""}>{st.FAILED ?? 0}</span>],
           ["Notifications on", `${Object.values(c.events).filter((e: any) => e.enabled).length} of ${Object.keys(c.events).length}`],
@@ -82,8 +82,8 @@ function Setup({ c, onSaved }: { c: any; onSaved: () => void }) {
         <Card title="Connection">
           <div className="space-y-5">
             <Toggle checked={f.enabled} onChange={(v) => set("enabled", v)} label="Send WhatsApp messages to clients" />
-            <div className="grid gap-3 sm:grid-cols-2">
-              {([["meta", "verified", "Meta WhatsApp Cloud API", "Official API · approved templates"], ["http", "api", "Other WhatsApp gateway", "Interakt, AiSensy, WATI, UltraMsg, …"]] as const).map(([k, i, t, d]) => (
+            <div className="grid gap-3 sm:grid-cols-3">
+              {([["meta", "verified", "Meta WhatsApp Cloud API", "Official API · approved templates"], ["aisensy", "campaign", "AiSensy", "API campaigns · approved templates"], ["http", "api", "Other WhatsApp gateway", "Interakt, WATI, UltraMsg, …"]] as const).map(([k, i, t, d]) => (
                 <button key={k} type="button" onClick={() => set("provider", k)} className={cx("flex items-start gap-3 rounded-xl border p-3.5 text-left", f.provider === k ? "border-primary bg-primary-tint ring-2 ring-primary/20" : "border-line hover:border-primary/40")}>
                   <span className={cx("grid h-9 w-9 shrink-0 place-items-center rounded-lg", f.provider === k ? "bg-primary-dark text-white" : "bg-primary-soft text-primary-dark")}><Icon name={i} className="text-[19px]" /></span>
                   <span><span className="block text-sm font-extrabold text-ink">{t}</span><span className="text-xs text-mute">{d}</span></span>
@@ -95,6 +95,11 @@ function Setup({ c, onSaved }: { c: any; onSaved: () => void }) {
                 <Field label="Phone number ID" hint="Meta → WhatsApp → API Setup"><Input value={f.meta.phoneNumberId} onChange={(e) => set("meta.phoneNumberId", e.target.value.trim())} placeholder="123456789012345" /></Field>
                 <Field label="Graph API version"><Input value={f.meta.apiVersion} onChange={(e) => set("meta.apiVersion", e.target.value.trim())} placeholder="v21.0" /></Field>
                 <Field label="Permanent access token" className="sm:col-span-2" hint={c.hasToken ? "A token is saved — leave empty to keep it" : "System user token with whatsapp_business_messaging permission"}><Input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder={c.hasToken ? "••••••••••••" : "EAAG…"} /></Field>
+              </div>
+            ) : f.provider === "aisensy" ? (
+              <div className="space-y-3">
+                <Field label="AiSensy API key" hint={c.hasToken ? "A key is saved — leave empty to keep it" : "AiSensy → Manage → API key (needs a paid AiSensy plan)"}><Input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder={c.hasToken ? "••••••••••••" : ""} /></Field>
+                <p className="rounded-xl bg-sky-50 p-3 text-xs leading-relaxed text-sky-900 ring-1 ring-sky-200">In AiSensy, create one <b>API campaign</b> for each approved template (Campaigns → Launch → API Campaign) and set it <b>Live</b>. Name each campaign the same as its template — the notifications below already use those names and the variables in order.</p>
               </div>
             ) : (
               <div className="grid gap-4 sm:grid-cols-[120px_1fr]">
@@ -117,7 +122,7 @@ function Setup({ c, onSaved }: { c: any; onSaved: () => void }) {
             <Field label="Mobile number"><Input value={to} onChange={(e) => setTo(e.target.value)} placeholder="98765 43210" /></Field>
             <Field label="Message"><Textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} /></Field>
             <Button className="w-full !bg-emerald-600 !bg-none hover:!bg-emerald-700" icon="send" loading={testing} disabled={!to.trim()} onClick={test}>Send test</Button>
-            <p className="text-xs text-mute">Save settings first. With Meta, free text only reaches a number that messaged your business in the last 24 hours — send yourself a WhatsApp first.</p>
+            <p className="text-xs text-mute">{c.provider === "aisensy" ? "AiSensy only sends templates — the test goes out through the order_confirmation campaign with sample values. " : ""}Save settings first. With Meta, free text only reaches a number that messaged your business in the last 24 hours — send yourself a WhatsApp first.</p>
           </div>
         </Card>
         <Card title="How it works">
@@ -176,6 +181,12 @@ function Notifications({ c, events, onSaved }: { c: any; events: Record<string, 
                           <button key={v} type="button" onClick={() => upd(k, { text: `${e.text} {{${v}}}` })} className="rounded-md bg-white px-2 py-1 font-mono text-[11px] font-bold text-primary-dark ring-1 ring-[#e6dcf8] hover:bg-primary-soft">{`{{${v}}}`}</button>
                         ))}
                       </div>
+                      {c.provider === "aisensy" && (
+                        <>
+                          <Field label="AiSensy API campaign" hint="Leave empty to not send this one on WhatsApp"><Input value={e.campaign ?? ""} onChange={(x) => upd(k, { campaign: x.target.value.trim() })} placeholder={k.replace(".", "_")} /></Field>
+                          <Field label="Template variables, in order" hint={`For {{1}}, {{2}}… e.g. ${meta.vars.slice(0, 3).join(", ")}`}><Input value={e.metaParams ?? ""} onChange={(x) => upd(k, { metaParams: x.target.value })} placeholder={meta.vars.join(", ")} /></Field>
+                        </>
+                      )}
                       {c.provider === "meta" && (
                         <>
                           <Field label="Meta template name" hint="Approved template — leave empty to send the text above"><Input value={e.metaTemplate ?? ""} onChange={(x) => upd(k, { metaTemplate: x.target.value.trim() })} placeholder={k.replace(".", "_")} /></Field>

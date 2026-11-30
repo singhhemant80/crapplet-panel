@@ -146,3 +146,42 @@ test("a provider error marks the message FAILED with the reason", async () => {
   assert.equal(m.status, "FAILED");
   assert.match(m.error ?? "", /didn't contain "NEVER-MATCHES"/);
 });
+
+test("AiSensy: API campaign with the template variables in order; no campaign → skipped, not failed", async () => {
+  await prisma.setting.deleteMany({ where: { key: "whatsapp" } });
+  await saveWhatsappConfig({ enabled: true, provider: "aisensy", token: "ais-key" } as never);
+  const cfg = await getWhatsappConfig();
+  // defaults match the approved templates
+  assert.equal(cfg.events["invoice.paid"].campaign, "payment_received");
+  assert.equal(cfg.events["invoice.paid"].metaParams, "name, total, invoiceNumber");
+  await notifyWhatsapp("invoice.paid", userId, { name: "Asha", invoiceNumber: "PF-9", total: "₹500.00" });
+  const m = await latest();
+  const real = globalThis.fetch;
+  let captured: { url: string; init: RequestInit } | null = null;
+  globalThis.fetch = (async (url: string, init: RequestInit) => {
+    captured = { url: String(url), init };
+    return new Response(JSON.stringify({ success: "true", submitted_message_id: "ais-1" }), { status: 200 });
+  }) as typeof fetch;
+  try {
+    await deliverWhatsapp(m!.id, { name: "Asha", invoiceNumber: "PF-9", total: "₹500.00" });
+  } finally {
+    globalThis.fetch = real;
+  }
+  const c = captured as unknown as { url: string; init: RequestInit };
+  assert.equal(c.url, "https://backend.aisensy.com/campaign/t1/api/v2");
+  const body = JSON.parse(String(c.init.body));
+  assert.equal(body.apiKey, "ais-key");
+  assert.equal(body.campaignName, "payment_received");
+  assert.equal(body.destination, "919876543210");
+  assert.deepEqual(body.templateParams, ["Asha", "₹500.00", "PF-9"]);
+  const sent = await prisma.whatsappMessage.findUniqueOrThrow({ where: { id: m!.id } });
+  assert.equal(sent.status, "SENT");
+  assert.equal(sent.providerId, "ais-1");
+
+  // a staff free-text message can't go through AiSensy — skipped with the reason
+  const manual = await prisma.whatsappMessage.create({ data: { userId, to: "919876543210", event: "manual", body: "hello" } });
+  await deliverWhatsapp(manual.id);
+  const mm = await prisma.whatsappMessage.findUniqueOrThrow({ where: { id: manual.id } });
+  assert.equal(mm.status, "SKIPPED");
+  assert.match(mm.error ?? "", /No AiSensy API campaign/);
+});

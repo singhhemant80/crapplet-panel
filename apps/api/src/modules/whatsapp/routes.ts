@@ -29,7 +29,7 @@ adminWhatsapp.get(
   }),
 );
 
-const eventSchema = z.object({ enabled: z.boolean(), text: z.string().min(1).max(1000), metaTemplate: z.string().max(120).optional(), metaLanguage: z.string().max(12).optional(), metaParams: z.string().max(400).optional() });
+const eventSchema = z.object({ enabled: z.boolean(), text: z.string().min(1).max(1000), metaTemplate: z.string().max(120).optional(), metaLanguage: z.string().max(12).optional(), metaParams: z.string().max(400).optional(), campaign: z.string().max(120).optional() });
 adminWhatsapp.put(
   "/whatsapp",
   requireStaff("settings.manage"),
@@ -37,7 +37,7 @@ adminWhatsapp.put(
     const b = parse(
       z.object({
         enabled: z.boolean().optional(),
-        provider: z.enum(["meta", "http"]).optional(),
+        provider: z.enum(["meta", "aisensy", "http"]).optional(),
         defaultCountryCode: z.string().regex(/^\d{1,4}$/).optional(),
         meta: z.object({ phoneNumberId: z.string().max(40), apiVersion: z.string().regex(/^v\d+\.\d+$/) }).partial().optional(),
         http: z.object({ url: z.string().max(1000), method: z.enum(["POST", "GET"]), headers: z.string().max(4000), body: z.string().max(4000), successMatch: z.string().max(200) }).partial().optional(),
@@ -64,9 +64,9 @@ adminWhatsapp.post(
   "/whatsapp/test",
   requireStaff("settings.manage"),
   ah(async (req, res) => {
-    const b = parse(z.object({ to: z.string().min(6).max(20), text: z.string().min(1).max(1000) }), req.body);
+    const b = parse(z.object({ to: z.string().min(6).max(20), text: z.string().min(1).max(1000), event: z.string().max(60).optional() }), req.body);
     try {
-      res.json(await testWhatsapp(b.to, b.text));
+      res.json(await testWhatsapp(b.to, b.text, b.event));
     } catch (e) {
       throw httpErr(e);
     }
