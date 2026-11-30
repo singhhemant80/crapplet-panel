@@ -703,9 +703,12 @@ adminInfra.post(
   "/ips/:id/assign",
   requireStaff("ips.manage"),
   ah(async (req, res) => {
-    const { serviceId } = parse(z.object({ serviceId: z.string() }), req.body);
+    const { serviceId: ref } = parse(z.object({ serviceId: z.string().trim().min(1).max(300) }), req.body);
+    const { resolveServiceRef } = await import("../colocation/routes");
+    const serviceId = await resolveServiceRef(ref);
     const before = (await prisma.ipAddress.findUnique({ where: { id: req.params.id }, select: { serviceId: true } }))?.serviceId;
-    const ip = await adminAssignIp(req.params.id, serviceId, req.user!.id);
+    // staff choosing an IP on purpose may use a blocked / locked one (set aside for colocation etc.)
+    const ip = await adminAssignIp(req.params.id, serviceId, req.user!.id, { allowHeld: true });
     const { trackServiceIps } = await import("../provisioning/ip-history");
     await trackServiceIps([serviceId, ...(before ? [before] : [])], "STAFF", { actorId: req.user!.id, note: "Assigned in IP Management" });
     res.json({ ip });

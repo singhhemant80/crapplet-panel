@@ -204,3 +204,32 @@ test("customers see what staff share — login and power control only when switc
   assert.equal((await cl.req("POST", `/client/services/${ids.svc}/bmc/power-action`, { type: "On" })).status, 400);
   await prisma.session.deleteMany({ where: { userId: ids.user } });
 });
+
+test("a locked (blocked) IP can be given to a colocation server; the Virtualizor sync leaves it there", async () => {
+  await prisma.ipAddress.deleteMany({ where: { address: `198.18.${n}.20` } });
+  const ip = await prisma.ipAddress.create({ data: { address: `198.18.${n}.20`, status: "BLOCKED", notes: "Locked in Virtualizor" } });
+  // by the service's link
+  const r = await staff.req("POST", `/admin/ips/${ip.id}/assign`, { serviceId: `https://crapplet.co.in/admin/services/${ids.svc}` });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  const after = await prisma.ipAddress.findUniqueOrThrow({ where: { id: ip.id } });
+  assert.equal(after.serviceId, ids.svc);
+  assert.equal(after.status, "ALLOCATED");
+  // by hostname, for another IP; a missing service is explained
+  assert.equal((await staff.req("POST", `/admin/ips/${ip.id}/assign`, { serviceId: "no-such-host" })).status, 404);
+  // the Virtualizor sync of a master listing it as locked, on no VPS, keeps it on the colo service
+  const { VirtualizorClient } = await import("../src/modules/provisioning/virtualizor");
+  const { syncVirtualizorIps } = await import("../src/modules/provisioning/virtualizor-ips");
+  const { encrypt } = await import("../src/lib/crypto");
+  const P = VirtualizorClient.prototype as any;
+  P.ipPools = async () => ({ ippools: { "1": { ippool_name: "p", gateway: `198.18.${n}.1`, netmask: "255.255.255.0", ipv6: 0 } } });
+  P.ips = async () => ({ ips: { a: { ip: `198.18.${n}.20`, vpsid: "0", ippid: 1, locked: "1" } } });
+  const srv = await prisma.server.create({ data: { name: `QA vz ${RUN}`, type: "VIRTUALIZOR", hostname: "vz.example.test", apiUser: "k", apiSecretEnc: encrypt("p") } as never });
+  await prisma.ipAddress.update({ where: { id: ip.id }, data: { serverId: srv.id } });
+  await syncVirtualizorIps(srv);
+  const kept = await prisma.ipAddress.findUniqueOrThrow({ where: { id: ip.id } });
+  assert.equal(kept.serviceId, ids.svc);
+  assert.equal(kept.status, "ALLOCATED");
+  await prisma.ipAddress.delete({ where: { id: ip.id } });
+  await prisma.ipSubnet.deleteMany({ where: { serverId: srv.id } });
+  await prisma.server.delete({ where: { id: srv.id } });
+});

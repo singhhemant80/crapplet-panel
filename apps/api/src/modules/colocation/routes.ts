@@ -131,7 +131,7 @@ adminColo.post(
     if (existing?.serviceId === svc.id) throw conflict("This service already has that IP");
     if (existing) {
       const { adminAssignIp } = await import("../ipam/service");
-      await adminAssignIp(existing.id, svc.id, req.user!.id);
+      await adminAssignIp(existing.id, svc.id, req.user!.id, { allowHeld: true });
     } else {
       await prisma.ipAddress.create({ data: { address: b.address, version: b.address.includes(":") ? 6 : 4, status: "ALLOCATED", serviceId: svc.id, notes: b.notes || "Added on the service by staff" } });
     }
@@ -179,6 +179,20 @@ adminColo.delete(
     res.json({ ok: true });
   }),
 );
+
+/** a service given as its id, a link to its page, or its hostname / server name */
+export async function resolveServiceRef(ref: string) {
+  const r = ref.trim();
+  const id = /\/services\/([a-z0-9]{20,})/i.exec(r)?.[1] ?? (/^[a-z0-9]{20,}$/i.test(r) ? r : null);
+  if (id) {
+    const s = await prisma.service.findUnique({ where: { id }, select: { id: true } });
+    if (s) return s.id;
+  }
+  const byName = await prisma.service.findMany({ where: { hostname: { equals: r, mode: "insensitive" }, status: { notIn: ["TERMINATED", "CANCELLED"] } }, select: { id: true }, take: 2 });
+  if (byName.length === 1) return byName[0].id;
+  if (byName.length > 1) throw badRequest(`More than one service is called "${r}" — use the service's link or id`);
+  throw notFound(`No service found for "${r}" — paste the service page link, its id, or its hostname / server name`);
+}
 
 // ───── customer ─────
 

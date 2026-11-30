@@ -271,15 +271,25 @@ export async function setIpStatus(ipId: string, status: IpStatus, actorId: strin
 }
 
 /** Admin: manually assign an IP to a service (e.g. additional IP). */
-export async function adminAssignIp(ipId: string, serviceId: string, actorId: string) {
+/**
+ * Staff give an IP to a service. Free IPs always; with `allowHeld`, also IPs held back on purpose
+ * (blocked / locked in Virtualizor, quarantined, maintenance) — e.g. a locked IP set aside for a
+ * colocation server. Never one that's on another service or held by a customer's open order.
+ */
+export async function adminAssignIp(ipId: string, serviceId: string, actorId: string, opts: { allowHeld?: boolean } = {}) {
+  const held = !!opts.allowHeld;
   return prisma.$transaction(async (tx) => {
     const svc = await tx.service.findUniqueOrThrow({ where: { id: serviceId } });
     const rows = await tx.$queryRaw<Row[]>`
       UPDATE "IpAddress" SET "status" = 'ALLOCATED'::"IpStatus", "serviceId" = ${serviceId},
         "reservedById" = NULL, "reservedOrderId" = NULL, "reservedUntil" = NULL, "updatedAt" = now()
-      WHERE "id" = ${ipId} AND "serviceId" IS NULL AND ("status" = 'AVAILABLE'::"IpStatus" OR ("status" = 'RESERVED'::"IpStatus" AND "reservedUntil" < now()))
+      WHERE "id" = ${ipId} AND "serviceId" IS NULL AND ("status" = 'AVAILABLE'::"IpStatus" OR ("status" = 'RESERVED'::"IpStatus" AND "reservedUntil" < now())
+        OR (${held} AND "status" IN ('BLOCKED'::"IpStatus", 'QUARANTINED'::"IpStatus", 'MAINTENANCE'::"IpStatus")))
       RETURNING "id", "address", "status", "reservedUntil", "serverId"`;
-    if (!rows.length) throw conflict("IP is not available");
+    if (!rows.length) {
+      const ip = await tx.ipAddress.findUnique({ where: { id: ipId }, select: { status: true, serviceId: true, notes: true } });
+      throw conflict(ip?.serviceId ? "This IP is already on another service — unassign it there first" : ip?.status === "RESERVED" ? "A customer is holding this IP for an order right now" : `IP is not available (${String(ip?.status ?? "missing").toLowerCase()}${ip?.notes ? ` — ${ip.notes}` : ""})`);
+    }
     await logIp(tx, { ipId, action: "allocated", to: "ALLOCATED", userId: svc.userId, serviceId, actorId, note: "assigned by staff" });
     return rows[0];
   });

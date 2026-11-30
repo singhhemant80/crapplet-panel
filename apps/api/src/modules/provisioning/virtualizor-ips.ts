@@ -60,6 +60,7 @@ export async function syncVirtualizorIps(server: Server) {
     if (rows.length < 1000) break;
   }
   const ourVps = new Map((await prisma.service.findMany({ where: { serverId: server.id, remoteId: { not: null } }, select: { id: true, remoteId: true } })).map((s) => [s.remoteId!, s.id]));
+  const ourServiceIds = new Set(ourVps.values());
   // IP history: record what Virtualizor had before this sync changes anything (first sync = baseline)
   const { trackServiceIps } = await import("./ip-history");
   const touched = new Set<string>([...ourVps.values()]);
@@ -88,6 +89,12 @@ export async function syncVirtualizorIps(server: Server) {
       // every sync and re-attach it on the other master's sync — a "removed + added" in the IP history
       // every 10 minutes. Leave it alone; the owning master's sync keeps it up to date.
       if (!serviceId && existing.serviceId && existing.status === "ALLOCATED" && existing.serverId && existing.serverId !== server.id) {
+        used++;
+        continue;
+      }
+      // staff gave this IP (free or locked in Virtualizor) to a service that isn't a VPS on this master —
+      // e.g. a colocation / dedicated server. Virtualizor has it on no VPS, so the panel's allocation stands.
+      if (!serviceId && vpsid === "0" && existing.serviceId && existing.status === "ALLOCATED" && !ourServiceIds.has(existing.serviceId)) {
         used++;
         continue;
       }

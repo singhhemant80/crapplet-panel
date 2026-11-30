@@ -101,7 +101,7 @@ export default function Ips() {
             )}
             <Field label="Reverse DNS"><Input value={edit.rdns ?? ""} onChange={(e) => setEdit({ ...edit, rdns: e.target.value })} /></Field>
             <Field label="Internal notes"><Textarea rows={3} value={edit.notes ?? ""} onChange={(e) => setEdit({ ...edit, notes: e.target.value })} /></Field>
-            {!edit.serviceId && <Field label="Assign to service id" hint="For additional IPs on an existing VPS"><Input value={edit.assignTo ?? ""} onChange={(e) => setEdit({ ...edit, assignTo: e.target.value })} placeholder="service id" /></Field>}
+            {!edit.serviceId && <Field label="Assign to a service" hint="Paste the service page link, its id, or its hostname / server name. Locked / blocked IPs can be assigned too (e.g. for a colocation server)."><Input value={edit.assignTo ?? ""} onChange={(e) => setEdit({ ...edit, assignTo: e.target.value })} placeholder="https://crapplet.co.in/admin/services/… or rasck3" /></Field>}
             <div className="flex flex-wrap gap-2">
               <Button onClick={async () => {
                 try {
