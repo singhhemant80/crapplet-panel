@@ -109,6 +109,14 @@ adminCore.get(
     };
     const signed = dateRange(req.query);
     // each filter is its own AND condition, so none can overwrite another (search uses OR too)
+    // Aadhaar KYC filter
+    const kycQ = str(req.query.kyc);
+    const kyc: Prisma.UserWhereInput | null =
+      kycQ === "verified" ? { profile: { kycStatus: "VERIFIED" } }
+      : kycQ === "review" ? { profile: { kycStatus: "REVIEW" } }
+      : kycQ === "not" ? { profile: { kycStatus: { notIn: ["VERIFIED", "REVIEW"] }, kycExempt: false } }
+      : kycQ === "exempt" ? { profile: { kycExempt: true } }
+      : null;
     const kind = req.query.kind === "business" ? { profile: { gstin: { not: null } } } : req.query.kind === "individual" ? { OR: [{ profile: { gstin: null } }, { profile: null }] } : null;
     const base: Prisma.UserWhereInput = {
       type: "CLIENT",
@@ -117,6 +125,7 @@ adminCore.get(
         ...(signed ? [{ createdAt: signed }] : []),
         ...(str(req.query.state) ? [{ profile: { state: { equals: str(req.query.state), mode: "insensitive" as const } } }] : []),
         ...(kind ? [kind] : []),
+        ...(kyc ? [kyc] : []),
       ],
     };
     const where: Prisma.UserWhereInput = {
@@ -130,7 +139,7 @@ adminCore.get(
         orderBy: { createdAt: "desc" },
         skip,
         take,
-        select: { id: true, email: true, firstName: true, lastName: true, phone: true, status: true, createdAt: true, emailVerifiedAt: true, ownerResellerId: true, profile: { select: { companyName: true, gstin: true, city: true, state: true, country: true, creditBalance: true, currency: true } }, _count: { select: { services: true, tickets: { where: { status: { not: "CLOSED" } } } } } },
+        select: { id: true, email: true, firstName: true, lastName: true, phone: true, status: true, createdAt: true, emailVerifiedAt: true, ownerResellerId: true, profile: { select: { companyName: true, gstin: true, city: true, state: true, country: true, creditBalance: true, currency: true, kycStatus: true, kycVerifiedAt: true, kycExempt: true } }, _count: { select: { services: true, tickets: { where: { status: { not: "CLOSED" } } } } } },
       }),
       prisma.user.count({ where }),
       prisma.user.count({ where: base }),

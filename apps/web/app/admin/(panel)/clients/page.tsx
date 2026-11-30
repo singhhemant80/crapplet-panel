@@ -32,8 +32,9 @@ function Clients() {
   const [joined, setJoined] = useState("");
   const [custom, setCustom] = useState<Range>({ from: "", to: "" });
   const [kind, setKind] = useState("");
+  const [kyc, setKyc] = useState(sp.get("kyc") ?? "");
   const jr = joined === "custom" ? custom : presetRange(joined);
-  const qs = new URLSearchParams({ page: String(page), ...(q && { q }), ...(segment && { segment }), ...(jr.from && { from: jr.from }), ...(jr.to && { to: jr.to }), ...(kind && { kind }) });
+  const qs = new URLSearchParams({ page: String(page), ...(q && { q }), ...(segment && { segment }), ...(jr.from && { from: jr.from }), ...(jr.to && { to: jr.to }), ...(kind && { kind }), ...(kyc && { kyc }) });
   const { data, loading, reload } = useApi(`/admin/clients?${qs}`, [qs.toString()]);
   const c = data?.counts;
   const pick = useSelection();
@@ -89,6 +90,7 @@ function Clients() {
                     <Input type="date" className="h-10 w-[150px]" value={custom.to} min={custom.from || undefined} onChange={(e) => { setCustom({ ...custom, to: e.target.value }); setPage(1); }} aria-label="To" />
                   </span>
                 )}
+                <FilterSelect label="Aadhaar" icon="verified_user" value={kyc} onChange={(v) => { setKyc(v); setPage(1); }} options={[["", "Aadhaar: any"], ["verified", "Aadhaar verified"], ["not", "Not verified"], ["review", "Needs review"], ["exempt", "KYC exempt"]]} />
                 <FilterSelect label="Type" icon="badge" value={kind} onChange={(v) => { setKind(v); setPage(1); }} options={[["", "All customers"], ["business", "Business (GSTIN)"], ["individual", "Individuals"]]} />
               </div>
             </div>
@@ -174,6 +176,22 @@ function Clients() {
   );
 }
 
+/** Aadhaar KYC state next to the name */
+function Aadhaar({ p }: { p: any }) {
+  if (!p) return null;
+  const [cls, icon, text, title] =
+    p.kycStatus === "VERIFIED" ? ["bg-emerald-50 text-emerald-700 ring-emerald-200", "verified_user", "Aadhaar", `Aadhaar verified${p.kycVerifiedAt ? ` on ${new Date(p.kycVerifiedAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}` : ""}`]
+    : p.kycStatus === "REVIEW" ? ["bg-amber-50 text-amber-700 ring-amber-200", "pending", "Aadhaar review", "Aadhaar name didn't match — waiting for staff review"]
+    : p.kycExempt ? ["bg-slate-100 text-slate-500 ring-slate-200", "do_not_disturb_on", "KYC exempt", "Exempt from Aadhaar verification"]
+    : p.kycStatus === "PENDING" ? ["bg-sky-50 text-sky-700 ring-sky-200", "hourglass_top", "Aadhaar pending", "Started Aadhaar verification, not finished"]
+    : ["bg-rose-50 text-rose-600 ring-rose-200", "gpp_maybe", "No Aadhaar", p.kycStatus && p.kycStatus !== "NONE" ? `Aadhaar ${String(p.kycStatus).toLowerCase().replace(/_/g, " ")}` : "Aadhaar not verified"];
+  return (
+    <span title={title} className={cx("inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-px text-[10.5px] font-bold ring-1 ring-inset", cls)}>
+      <Icon name={icon} className="text-[12px]" fill /> {text}
+    </span>
+  );
+}
+
 function Who({ u, plain }: { u: any; plain?: boolean }) {
   const name = `${u.firstName ?? ""} ${u.lastName ?? ""}`.trim() || u.email;
   const place = [u.profile?.city, u.profile?.state].filter(Boolean).join(", ");
@@ -185,6 +203,7 @@ function Who({ u, plain }: { u: any; plain?: boolean }) {
         <span className="flex items-center gap-1.5">
           <span className="truncate font-bold text-ink group-hover/c:text-primary-dark">{name}</span>
           {u.emailVerifiedAt && <span title="Email verified" className="shrink-0"><Icon name="verified" className="text-[15px] text-sky-500" fill /></span>}
+          <Aadhaar p={u.profile} />
         </span>
         <span className="block truncate text-[12px] text-mute">{flag(u.profile?.country)} {place || u.profile?.country || "—"}</span>
       </span>
