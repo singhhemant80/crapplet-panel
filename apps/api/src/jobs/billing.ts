@@ -249,9 +249,10 @@ export async function processSuspensions(rec: Recorder = noop) {
   }
   // paid since, but still suspended for an overdue invoice (an unsuspend that never went through): restore
   {
-    const stuck = await prisma.service.findMany({ where: { status: "SUSPENDED", suspendReason: { startsWith: "Overdue" } }, select: { id: true, userId: true, hostname: true, product: { select: { name: true } } } });
+    const stuck = await prisma.service.findMany({ where: { status: "SUSPENDED", suspendReason: { startsWith: "Overdue", mode: "insensitive" } }, select: { id: true, userId: true, hostname: true, product: { select: { name: true } } } });
+    const { overdueCount } = await import("../modules/billing/hooks");
     for (const svc of stuck) {
-      const overdue = await prisma.invoiceItem.count({ where: { relId: svc.id, type: "SERVICE", invoice: { status: "UNPAID", dueDate: { lt: new Date() } } } });
+      const overdue = await overdueCount(svc.id);
       if (overdue || (await queuedRecently("unsuspended", svc.id))) continue;
       try {
         const ev = await rec({ action: "unsuspended", entity: "service", entityId: svc.id, userId: svc.userId, label: svc.hostname ?? svc.product.name, message: "Nothing overdue any more" + WAITING });

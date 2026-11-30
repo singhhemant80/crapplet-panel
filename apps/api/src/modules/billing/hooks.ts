@@ -44,6 +44,8 @@ export async function onInvoicePaid(invoiceId: string) {
             const due = addCycle(svc.createdAt, svc.billingCycle);
             if (!svc.nextDueDate || svc.nextDueDate < due) await prisma.service.update({ where: { id: svc.id }, data: { nextDueDate: due, nextInvoiceDate: due } });
           }
+          // an invoice without a billing period (imported from WHMCS, made by staff) can still be the overdue one
+          await unsuspendIfPaidUp(svc, inv, settings.automation);
           continue;
         }
         const due = svc.billingCycle === "ONETIME" ? null : addCycle(new Date(), svc.billingCycle);
@@ -61,16 +63,7 @@ export async function onInvoicePaid(invoiceId: string) {
       } else if (item.periodEnd) {
         const newDue = item.periodEnd > (svc.nextDueDate ?? new Date(0)) ? item.periodEnd : svc.nextDueDate;
         await prisma.service.update({ where: { id: svc.id }, data: { nextDueDate: newDue, nextInvoiceDate: newDue } });
-        if (svc.status === "SUSPENDED" && settings.automation.autoUnsuspend && (svc.suspendReason ?? "").startsWith("Overdue")) {
-          const stillOverdue = await prisma.invoiceItem.count({
-            where: { relId: svc.id, type: "SERVICE", invoice: { status: "UNPAID", dueDate: { lt: new Date() } } },
-          });
-          if (!stillOverdue) {
-            const { recordEvent, WAITING } = await import("../../jobs/billing");
-            const ev = await recordEvent({ action: "unsuspended", entity: "service", entityId: svc.id, userId: svc.userId, label: svc.hostname ?? svc.product.name, message: `Overdue invoices paid (${inv.number ?? inv.proformaNumber})` + WAITING });
-            await enqueueProvision({ serviceId: svc.id, action: "unsuspend", params: { notify: settings.automation.unsuspendEmail, autoEventId: ev ?? undefined } });
-          }
-        }
+        await unsuspendIfPaidUp(svc, inv, settings.automation);
       }
     }
     if (item.type === "UPGRADE" && item.relId) {
@@ -153,4 +146,22 @@ export async function fillMissingDueDates() {
     fixed++;
   }
   return { fixed };
+}
+
+/** unpaid invoices for this service that are past due (what keeps an overdue suspension in place) */
+export async function overdueCount(serviceId: string) {
+  return prisma.invoiceItem.count({ where: { relId: serviceId, type: "SERVICE", invoice: { status: { in: ["UNPAID", "COLLECTIONS"] }, dueDate: { lt: new Date() } } } });
+}
+
+/** suspended for non-payment and nothing is overdue any more → unsuspend (WHMCS "Overdue on Payment" too) */
+async function unsuspendIfPaidUp(
+  svc: { id: string; userId: string; status: string; suspendReason: string | null; hostname: string | null; product: { name: string } },
+  inv: { number: string | null; proformaNumber: string | null },
+  a: { autoUnsuspend: boolean; unsuspendEmail: boolean },
+) {
+  if (svc.status !== "SUSPENDED" || !a.autoUnsuspend || !/^overdue/i.test(svc.suspendReason ?? "")) return;
+  if (await overdueCount(svc.id)) return;
+  const { recordEvent, WAITING } = await import("../../jobs/billing");
+  const ev = await recordEvent({ action: "unsuspended", entity: "service", entityId: svc.id, userId: svc.userId, label: svc.hostname ?? svc.product.name, message: `Overdue invoices paid (${inv.number ?? inv.proformaNumber})` + WAITING });
+  await enqueueProvision({ serviceId: svc.id, action: "unsuspend", params: { notify: a.unsuspendEmail, autoEventId: ev ?? undefined } });
 }

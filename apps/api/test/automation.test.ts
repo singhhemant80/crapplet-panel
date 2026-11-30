@@ -144,3 +144,35 @@ test("paid but still suspended (an unsuspend that never happened) is restored by
   await processSuspensions(async (e) => { recs.push(e.action); const x = await prisma.automationEvent.create({ data: { ...e, success: e.success ?? true } }); return x.id; });
   assert.ok(recs.includes("unsuspended"));
 });
+
+test("paying an invoice with no billing period (imported / made by staff) unsuspends; a VPS with no link unsuspends in the panel", async () => {
+  await updateSettings("automation", { ...(await getSettings()).automation, autoUnsuspend: true, unsuspendEmail: false } as never);
+  clearSettingsCache();
+  const g = await prisma.productGroup.findFirstOrThrow();
+  const product = await prisma.product.create({ data: { groupId: g.id, name: `QA virt ${RUN}`, slug: `qa-virt-${RUN}`, type: "VPS_LINUX", provisioner: "VIRTUALIZOR", autoSetup: "MANUAL" } });
+  const svc = await prisma.service.create({ data: { userId, productId: product.id, status: "SUSPENDED", suspendReason: "Overdue on Payment", billingCycle: "MONTHLY", recurringAmount: 70000, firstAmount: 70000, currency: "INR", nextDueDate: addDays(new Date(), -10), hostname: `imp-${RUN}.test` } });
+  const inv = await prisma.$transaction((tx) => createInvoice(tx, { userId, dueDate: addDays(new Date(), -10), items: [{ type: "SERVICE", relId: svc.id, description: "Imported renewal", unitPrice: 70000 }] }));
+  const { applyPayment } = await import("../src/modules/billing/invoices");
+  await applyPayment({ invoiceId: inv.id, gateway: "manual", gatewayTxnId: `imp-${RUN}`, amount: inv.total });
+  const ev = await prisma.automationEvent.findFirst({ where: { action: "unsuspended", entityId: svc.id } });
+  assert.ok(ev, "unsuspend queued after payment");
+  const { runProvisionAction } = await import("../src/modules/provisioning/provisioner");
+  await runProvisionAction(svc.id, "unsuspend", { notify: false });
+  const after = await prisma.service.findUniqueOrThrow({ where: { id: svc.id } });
+  assert.equal(after.status, "ACTIVE");
+  assert.equal(after.suspendReason, null);
+
+  // a queued overdue suspension that runs after the customer paid doesn't suspend
+  const e2 = await prisma.automationEvent.create({ data: { action: "suspended", entity: "service", entityId: svc.id, userId, success: true, message: "Overdue invoice X · waiting for the server" } });
+  await runProvisionAction(svc.id, "suspend", { reason: "Overdue invoice X", notify: false, autoEventId: e2.id });
+  assert.equal((await prisma.service.findUniqueOrThrow({ where: { id: svc.id } })).status, "ACTIVE");
+  assert.match((await prisma.automationEvent.findUniqueOrThrow({ where: { id: e2.id } })).message ?? "", /Not suspended — the overdue invoice was paid/);
+
+  await prisma.provisioningLog.deleteMany({ where: { serviceId: svc.id } });
+  await prisma.automationEvent.deleteMany({ where: { entityId: svc.id } });
+  await prisma.transaction.deleteMany({ where: { invoiceId: inv.id } });
+  await prisma.invoiceItem.deleteMany({ where: { invoiceId: inv.id } });
+  await prisma.invoice.delete({ where: { id: inv.id } });
+  await prisma.service.delete({ where: { id: svc.id } });
+  await prisma.product.delete({ where: { id: product.id } });
+});

@@ -710,6 +710,16 @@ async function runProvisionActionUnlocked(serviceId: string, action: ProvisionAc
       }
       case "suspend": {
         const reason = String(params.reason ?? "Suspended by administrator");
+        // an automatic (overdue) suspension that waited in the queue: if the invoice was paid meanwhile, don't suspend
+        if (params.autoEventId && reason.startsWith("Overdue")) {
+          const { overdueCount } = await import("../billing/hooks");
+          if (!(await overdueCount(svc.id))) {
+            await prisma.service.update({ where: { id: svc.id }, data: { suspendReason: null } });
+            await prisma.automationEvent.update({ where: { id: String(params.autoEventId) }, data: { message: `Not suspended — the overdue invoice was paid before the suspension ran (${reason})` } }).catch(() => undefined);
+            await log(svc.id, action, true, "Not suspended — the overdue invoice was paid before the suspension ran");
+            return { ok: true };
+          }
+        }
         // a VPS with no hypervisor link (imported / never built): suspend it in the panel, and say so
         const unlinked = (prov === "PROXMOX" || prov === "VIRTUALIZOR") && (!svc.server || !svc.remoteId);
         if (unlinked) await log(svc.id, action, true, "No VPS is linked to this service — suspended in the panel only (billing / client area). Link the VPS id to suspend it on the server too.");
@@ -735,13 +745,22 @@ async function runProvisionActionUnlocked(serviceId: string, action: ProvisionAc
         return { ok: true };
       }
       case "unsuspend": {
-        if (prov === "CPANEL") await cpanelUnsuspend(svc);
+        // a VPS with no hypervisor link (imported / never built) was suspended in the panel only — unsuspend it there too
+        const unlinked = (prov === "PROXMOX" || prov === "VIRTUALIZOR") && (!svc.server || !svc.remoteId);
+        if (unlinked) await log(svc.id, action, true, "No VPS is linked to this service — unsuspended in the panel only (billing / client area).");
+        else if (prov === "CPANEL") await cpanelUnsuspend(svc);
         else if (prov === "PROXMOX") {
           const { server, remoteId, node } = requireRemote(svc);
           await proxmoxFor(server).power(node, kindOf(svc), remoteId, "start");
         } else if (prov === "VIRTUALIZOR") {
           const { server, remoteId } = requireRemote(svc);
-          await virtualizorFor(server).unsuspend(remoteId);
+          try {
+            await virtualizorFor(server).unsuspend(remoteId);
+          } catch (e) {
+            // already running in Virtualizor (unsuspended there by hand) — nothing left to do on the server
+            if (!/not suspended|already|isn.t suspended/i.test(String((e as Error).message))) throw e;
+            await log(svc.id, action, true, `Virtualizor says the VPS isn't suspended (${short(e)}) — marked active`);
+          }
         }
         await prisma.service.update({ where: { id: svc.id }, data: { status: "ACTIVE", suspendReason: null } });
         await log(svc.id, action, true);
