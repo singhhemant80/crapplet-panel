@@ -62,5 +62,17 @@ export async function serviceIpHistory(serviceId: string) {
     if (!same) events.push(ev);
     (r.action === "REMOVED" ? ev.removed : r.action === "BASELINE" ? ev.baseline : ev.added).push(r.address);
   }
-  return events;
+  // an IP that left and came straight back in the same event didn't really change — drop the pair
+  for (const e of events) {
+    for (const a of [...e.added]) {
+      const i = e.removed.indexOf(a);
+      if (i >= 0) {
+        e.removed.splice(i, 1);
+        e.added.splice(e.added.indexOf(a), 1);
+      }
+    }
+    e.added = [...new Set(e.added)];
+    e.removed = [...new Set(e.removed)];
+  }
+  return events.filter((e) => e.added.length || e.removed.length || e.baseline.length);
 }

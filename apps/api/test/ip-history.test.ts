@@ -105,3 +105,35 @@ test("a partial answer from Virtualizor doesn't remove IPs", async () => {
   assert.equal(r.removed, 0);
   assert.equal(await prisma.ipAddress.count({ where: { serverId: ids.server } }), before);
 });
+
+test("two masters listing the same IP don't fight over it (no removed + added every sync)", async () => {
+  const P = VirtualizorClient.prototype as any;
+  const server = await prisma.server.findUniqueOrThrow({ where: { id: ids.server } });
+  // master A: .50 is on our VPS 101 (service a)
+  P.ips = async () => ({ ips: { a: { ip: `${net}.50`, vpsid: "101", ippid: 1, locked: "0" } } });
+  await syncVirtualizorIps(server);
+  const before = await prisma.serviceIpChange.count({ where: { serviceId: ids.a } });
+  // master B (another record, same pool) lists .50 on a VPS it knows nothing about
+  ids.server2 = (await prisma.server.create({ data: { name: `QA iph2 ${RUN}`, type: "VIRTUALIZOR", hostname: "vz-iph2.example.test", apiUser: "k", apiSecretEnc: encrypt("p") } as never })).id;
+  const b = await prisma.server.findUniqueOrThrow({ where: { id: ids.server2 } });
+  P.ips = async () => ({ ips: { a: { ip: `${net}.50`, vpsid: "777", ippid: 1, locked: "0" } } });
+  await syncVirtualizorIps(b);
+  const row = await prisma.ipAddress.findUniqueOrThrow({ where: { address: `${net}.50` } });
+  assert.equal(row.serviceId, ids.a, "still on service a");
+  assert.equal(row.serverId, ids.server);
+  // A syncs again → nothing to record
+  P.ips = async () => ({ ips: { a: { ip: `${net}.50`, vpsid: "101", ippid: 1, locked: "0" } } });
+  assert.equal((await syncVirtualizorIps(server)).ipChanges, 0);
+  assert.equal(await prisma.serviceIpChange.count({ where: { serviceId: ids.a } }), before);
+
+  // and an old flap already in the history is hidden
+  const t = new Date();
+  await prisma.serviceIpChange.createMany({ data: [
+    { serviceId: ids.a, address: `${net}.50`, action: "REMOVED", source: "VIRTUALIZOR", createdAt: t },
+    { serviceId: ids.a, address: `${net}.50`, action: "ADDED", source: "VIRTUALIZOR", createdAt: new Date(t.getTime() + 5000) },
+  ] });
+  const h = await serviceIpHistory(ids.a);
+  assert.ok(!h.some((e) => e.added.includes(`${net}.50`) && e.removed.includes(`${net}.50`)));
+  await prisma.ipSubnet.deleteMany({ where: { serverId: ids.server2 } });
+  await prisma.server.delete({ where: { id: ids.server2 } });
+});

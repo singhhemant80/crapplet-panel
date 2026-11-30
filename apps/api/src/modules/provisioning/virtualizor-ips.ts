@@ -83,6 +83,14 @@ export async function syncVirtualizorIps(server: Server) {
       await prisma.ipAddress.create({ data: { address, version: 4, subnetId, serverId: server.id, status, serviceId, notes } });
       created++;
     } else {
+      // the same IP is listed by another master too (shared pool / twin server record) and it's on one of
+      // OUR VPSes there: that master owns it. Taking it over here would detach it from that service on
+      // every sync and re-attach it on the other master's sync — a "removed + added" in the IP history
+      // every 10 minutes. Leave it alone; the owning master's sync keeps it up to date.
+      if (!serviceId && existing.serviceId && existing.status === "ALLOCATED" && existing.serverId && existing.serverId !== server.id) {
+        used++;
+        continue;
+      }
       // a customer is holding this free IP while ordering: keep the hold
       const held = status === "AVAILABLE" && existing.status === "RESERVED" && !!existing.reservedUntil && existing.reservedUntil > new Date();
       if (held) {
