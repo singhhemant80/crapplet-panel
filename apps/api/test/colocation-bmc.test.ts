@@ -233,3 +233,22 @@ test("a locked (blocked) IP can be given to a colocation server; the Virtualizor
   await prisma.ipSubnet.deleteMany({ where: { serverId: srv.id } });
   await prisma.server.delete({ where: { id: srv.id } });
 });
+
+test("changing the BMC clears the old server's readings; removing it clears everything", async () => {
+  await prisma.service.update({ where: { id: ids.svc }, data: { status: "ACTIVE" } });
+  const port = (bmc.address() as AddressInfo).port;
+  await staff.req("PUT", `/admin/services/${ids.svc}/bmc`, { type: "idrac", address: "127.0.0.1", port, username: "root", password: "calvin!" });
+  await staff.req("POST", `/admin/services/${ids.svc}/bmc/hardware`);
+  let c = (await prisma.service.findUniqueOrThrow({ where: { id: ids.svc } })).config as any;
+  assert.ok(c.hardware);
+  // same address, different port (another server behind the same IP) → old hardware dropped
+  await staff.req("PUT", `/admin/services/${ids.svc}/bmc`, { port: port + 1 });
+  c = (await prisma.service.findUniqueOrThrow({ where: { id: ids.svc } })).config as any;
+  assert.equal(c.hardware, undefined);
+  assert.equal(c.power, undefined);
+  // remove
+  const r = await staff.req("PUT", `/admin/services/${ids.svc}/bmc`, { address: "", username: "", password: null });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  c = (await prisma.service.findUniqueOrThrow({ where: { id: ids.svc } })).config as any;
+  assert.equal(c.bmc, undefined);
+});

@@ -201,6 +201,9 @@ export function AdminServerMgmt({ s, onSaved }: { s: any; onSaved: () => void })
   const [busy, setBusy] = useState<string | null>(null);
   const [hw, setHw] = useState<any>(cfg.hardware ?? null);
   const [login, setLogin] = useState<{ username: string; password: string | null } | null>(null);
+  // the saved BMC / readings changed (saved, removed, re-read) → show what's saved now, not what this page first loaded
+  useEffect(() => setHw(cfg.hardware ?? null), [cfg.hardware?.at, b.address, b.port, b.username, b.type]); // eslint-disable-line react-hooks/exhaustive-deps
+  const bmcKey = `${b.address}|${b.port ?? ""}|${b.username}|${b.type}`;
   const plannedW = Number(s.product.moduleConfig?.colo?.powerW) || Number(cfg.equipment?.powerW) || null;
   const run = async (key: string, fn: () => Promise<void>) => {
     setBusy(key);
@@ -216,7 +219,16 @@ export function AdminServerMgmt({ s, onSaved }: { s: any; onSaved: () => void })
   const saveBmc = () => run("bmc", async () => {
     await api(`/admin/services/${s.id}/bmc`, { method: "PUT", body: { type: bmc.type, address: bmc.address.trim(), port: bmc.port ? Number(bmc.port) : null, username: bmc.username.trim(), ...(bmc.password ? { password: bmc.password } : {}), shareLogin: bmc.shareLogin, customerPower: bmc.customerPower } });
     setBmc({ ...bmc, password: "" });
-    toast.success("BMC saved");
+    setHw(null);
+    toast.success("BMC saved — click Fetch from BMC to read this server's hardware");
+    onSaved();
+  });
+  const removeBmc = () => run("bmc", async () => {
+    if (!confirm("Remove the BMC details from this service? Its hardware and power readings are cleared too.")) return;
+    await api(`/admin/services/${s.id}/bmc`, { method: "PUT", body: { address: "", username: "", password: null, shareLogin: false, customerPower: false } });
+    setBmc({ type: "idrac", address: "", port: "", username: "root", password: "", shareLogin: false, customerPower: false });
+    setHw(null);
+    toast.success("BMC removed");
     onSaved();
   });
   const test = () => run("test", async () => {
@@ -298,12 +310,13 @@ export function AdminServerMgmt({ s, onSaved }: { s: any; onSaved: () => void })
         </div>
         <p className="mt-3 text-xs text-mute">Works with Redfish (iDRAC 8/9, iLO 4 2.30+ / 5 / 6, Supermicro X10+, Lenovo XCC). The panel server must be able to reach the BMC address — usually over the management network or a VPN.</p>
         <div className="mt-4 flex flex-wrap justify-end gap-2">
+          {b.address && <Button variant="ghost" icon="delete" className="!text-rose-600" disabled={!!busy} onClick={removeBmc}>Remove BMC</Button>}
           {b.address && <Button variant="outline" icon="lan" loading={busy === "test"} onClick={test}>Test connection</Button>}
           <Button icon="save" loading={busy === "bmc"} onClick={saveBmc}>Save BMC</Button>
         </div>
       </Card>
 
-      {b.address && b.hasPassword && <PowerPanel path={`/admin/services/${s.id}/bmc/power`} actionPath={`/admin/services/${s.id}/bmc/power-action`} plannedW={plannedW} canPower />}
+      {b.address && b.hasPassword && <PowerPanel key={bmcKey} path={`/admin/services/${s.id}/bmc/power`} actionPath={`/admin/services/${s.id}/bmc/power-action`} plannedW={plannedW} canPower />}
       {b.address && b.hasPassword && <HardwarePanel hw={hw} onRefresh={fetchHw} refreshing={busy === "hw"} />}
 
       <Modal open={!!login} onClose={() => setLogin(null)} title="BMC login">

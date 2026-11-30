@@ -72,8 +72,8 @@ export async function saveBmc(serviceId: string, patch: Partial<BmcConfig> & { p
     passwordEnc: password === undefined ? cur.passwordEnc ?? null : password ? encrypt(password) : null,
   };
   const config = { ...c, bmc: next.address ? next : undefined };
-  // a different BMC → the old readings aren't this server's
-  if (next.address !== cur.address) {
+  // a different BMC (address, port, login or type changed) → the old readings may be another server's
+  if (next.address !== cur.address || (next.port ?? null) !== (cur.port ?? null) || next.username !== cur.username || next.type !== cur.type || password !== undefined) {
     delete (config as J).hardware;
     delete (config as J).power;
   }

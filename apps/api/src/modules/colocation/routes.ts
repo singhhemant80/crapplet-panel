@@ -50,6 +50,7 @@ adminColo.put(
     const svc = await prisma.service.findUnique({ where: { id: req.params.id }, select: { userId: true } });
     if (!svc) throw notFound("Service not found");
     const bmc = await saveBmc(req.params.id, b as Partial<BmcConfig> & { password?: string | null });
+    lastPower.delete(req.params.id);
     await audit({ actorId: req.user!.id, userId: svc.userId, action: "service.bmc_updated", entity: "service", entityId: req.params.id, details: { type: b.type, address: b.address, username: b.username, passwordChanged: b.password !== undefined, shareLogin: b.shareLogin, customerPower: b.customerPower } });
     res.json({ bmc });
   }),
