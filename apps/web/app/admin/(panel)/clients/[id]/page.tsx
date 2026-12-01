@@ -7,6 +7,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { api, date, invNo, money } from "@/lib/api";
 import { Ago, planIcon } from "@/components/admin/list-kit";
 import { KycPanel } from "@/components/admin/kyc";
+import { LiveBadge, useLiveStates } from "@/components/live-state";
 import { Alert, Badge, Button, Card, Copy, Field, Icon, Input, Loading, PageHeader, Modal, Select, Table, Td, Textarea, Toggle, cx, toast, useApi } from "@/components/ui";
 
 const COUNTRY: Record<string, string> = { IN: "India", US: "United States", GB: "United Kingdom", AE: "United Arab Emirates", SG: "Singapore", CA: "Canada", AU: "Australia", DE: "Germany" };
@@ -300,6 +301,9 @@ export default function ClientDetail() {
 
 /** The customer's records in tabs: services, invoices, orders… — the part staff use most, so it comes first. */
 function Records({ tab, setTab, data, services, id, cur }: { tab: string; setTab: (t: string) => void; data: any; services: any[]; id: string; cur: string }) {
+  // online / offline for the customer's VPSes
+  const liveIds = services.filter((s) => s.remoteId && ["ACTIVE", "SUSPENDED"].includes(s.status)).map((s) => s.id).slice(0, 200).join(",");
+  const live = useLiveStates(tab === "services" && liveIds ? `/admin/live-states?ids=${liveIds}` : null);
   const today = new Date(new Date().toDateString());
   const rows: Record<string, any[]> = { services, invoices: data.invoices, orders: data.orders ?? [], transactions: data.transactions, tickets: data.tickets, domains: data.domains, credit: data.ledger, logins: data.logins };
   const empty = (icon: string, text: string) => (
@@ -334,7 +338,7 @@ function Records({ tab, setTab, data, services, id, cur }: { tab: string; setTab
                       <span className="block truncate text-[14px] font-bold text-ink">{s.product.name}</span>
                       <span className="block truncate text-[12px] text-mute">{s.hostname || "—"}{s.ips[0] ? ` · ${s.ips[0].address}` : ""}</span>
                     </span>
-                    <span className="flex shrink-0 flex-col items-end gap-1"><Badge status={s.status} /><span className="text-[12px] font-semibold tabular-nums text-slate-600">{money(s.recurringAmount, s.currency)}</span></span>
+                    <span className="flex shrink-0 flex-col items-end gap-1"><Badge status={s.status} /><Live s={s} live={live} /><span className="text-[12px] font-semibold tabular-nums text-slate-600">{money(s.recurringAmount, s.currency)}</span></span>
                   </Link>
                 </li>
               ))}
@@ -367,7 +371,7 @@ function Records({ tab, setTab, data, services, id, cur }: { tab: string; setTab
                   <tr key={s.id} className="hover:bg-[#fbf9ff]">
                     <Td><Link className="flex items-center gap-2.5 font-bold text-ink hover:text-primary-dark" href={`/admin/services/${s.id}`}><span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-primary-soft text-primary-dark"><Icon name={planIcon(s.product.type, s.product.provisioner)} className="text-[18px]" /></span>{s.product.name}</Link></Td>
                     <Td><div className="max-w-[240px] truncate font-semibold text-slate-700">{s.hostname || "—"}</div><div className="font-mono text-xs text-mute">{s.ips.map((i: any) => i.address).join(", ")}</div></Td>
-                    <Td><Badge status={s.status} /></Td>
+                    <Td><div className="flex flex-col items-start gap-1"><Badge status={s.status} /><Live s={s} live={live} /></div></Td>
                     <Td className="whitespace-nowrap font-semibold tabular-nums">{money(s.recurringAmount, s.currency)}<div className="text-[11.5px] font-normal text-mute">{(s.billingCycle ?? "").toLowerCase().replace("annual", "yearly")}</div></Td>
                     <Td className={cx("whitespace-nowrap", late ? "font-bold text-rose-600" : "text-slate-600")}>{s.nextDueDate ? date(s.nextDueDate) : "—"}{late && <div className="text-[11px] uppercase">overdue</div>}</Td>
                   </tr>
@@ -1052,4 +1056,12 @@ function EmailPreview({ clientId, emailId, onClose }: { clientId: string; emailI
       )}
     </Modal>
   );
+}
+
+/** a VPS's live state (online / offline / locked …) under its billing status */
+function Live({ s, live }: { s: any; live: { states: Record<string, { state: any; reason?: string }>; loading: boolean } }) {
+  if (!s.remoteId || !["ACTIVE", "SUSPENDED"].includes(s.status)) return null;
+  const st = live.states[s.id];
+  if (st?.state === "unknown" || (!live.loading && !st)) return null;
+  return <LiveBadge state={st?.state} reason={st?.reason} loading={live.loading} />;
 }
