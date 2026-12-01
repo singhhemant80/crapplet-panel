@@ -349,7 +349,7 @@ function Records({ tab, setTab, data, services, id, cur }: { tab: string; setTab
                     <Link href={`/admin/invoices/${i.id}`} className={cx("flex items-center gap-3 px-4 py-3", over && "bg-rose-50/40")}>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-mono text-[13px] font-bold text-primary-dark">{invNo(i)}</span>
-                        <span className="block truncate text-[12px] font-semibold text-ink">{i.for?.length ? i.for.map((f: any) => f.label).join(", ") : i.isWalletTopup ? "Add funds" : i.forSummary ?? ""}</span>
+                        <span className="block truncate text-[12px] font-semibold text-ink">{i.for?.length ? i.for.map((f: any) => (f.ip && f.ip !== f.label ? `${f.label} · ${f.ip}` : f.label)).join(", ") : i.isWalletTopup ? "Add funds" : i.forSummary ?? ""}</span>
                         <span className={cx("block text-[12px]", over ? "font-bold text-rose-600" : "text-mute")}>{over ? "overdue · " : "due "}{date(i.dueDate)}</span>
                       </span>
                       <span className="flex shrink-0 flex-col items-end gap-1"><span className="font-bold tabular-nums text-ink">{money(i.total, i.currency)}</span><Badge status={i.status} /></span>

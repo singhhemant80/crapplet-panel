@@ -4,7 +4,7 @@
  */
 import { prisma } from "../../db";
 
-export type InvoiceFor = { kind: "service" | "domain"; id: string; label: string; product?: string; status?: string };
+export type InvoiceFor = { kind: "service" | "domain"; id: string; label: string; product?: string; status?: string; ip?: string | null };
 export type InvoiceLinks = { for: InvoiceFor[]; summary: string | null };
 
 export async function invoiceLinks(invoiceIds: string[], opts: { includeStatus?: boolean } = {}): Promise<Map<string, InvoiceLinks>> {
@@ -24,7 +24,7 @@ export async function invoiceLinks(invoiceIds: string[], opts: { includeStatus?:
   const serviceOf = new Map<string, string>([...addons.map((a) => [a.id, a.serviceId] as const), ...upgrades.map((u) => [u.id, u.serviceId] as const)]);
   const serviceIds = [...new Set([...ids(["SERVICE", "SETUP"]), ...serviceOf.values()])];
   const services = serviceIds.length
-    ? await prisma.service.findMany({ where: { id: { in: serviceIds } }, select: { id: true, hostname: true, status: true, product: { select: { name: true } } } })
+    ? await prisma.service.findMany({ where: { id: { in: serviceIds } }, select: { id: true, hostname: true, status: true, lastIps: true, product: { select: { name: true } }, ips: { select: { address: true, isPrimary: true, version: true }, orderBy: { address: "asc" } } } })
     : [];
   const svc = new Map(services.map((s) => [s.id, s]));
   const dom = new Map(domains.map((d) => [d.id, d]));
@@ -47,7 +47,9 @@ export async function invoiceLinks(invoiceIds: string[], opts: { includeStatus?:
       const s = sid ? svc.get(sid) : undefined;
       if (s && !seen.has(`s${s.id}`)) {
         seen.add(`s${s.id}`);
-        list.push({ kind: "service", id: s.id, label: s.hostname || s.product.name, product: s.product.name, ...(opts.includeStatus ? { status: s.status } : {}) });
+                // the service's IP (primary, else first IPv4; the last known one when Virtualizor isn't answering)
+        const ip = s.ips.find((x) => x.isPrimary)?.address ?? s.ips.find((x) => x.version === 4)?.address ?? s.ips[0]?.address ?? s.lastIps?.[0] ?? null;
+        list.push({ kind: "service", id: s.id, label: s.hostname || s.product.name, product: s.product.name, ip, ...(opts.includeStatus ? { status: s.status } : {}) });
       }
     }
     // nothing linked (wallet top-up, a custom charge, an old import): describe it by its first line
