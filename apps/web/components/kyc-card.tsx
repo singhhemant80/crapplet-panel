@@ -24,7 +24,9 @@ export function KycCard({ compact, hideVerified }: { compact?: boolean; hideVeri
   const tone = verified ? "bg-emerald-50 text-emerald-600" : review ? "bg-amber-50 text-amber-600" : "bg-primary-tint text-primary-dark";
   return (
     <Card className={cx(!compact && "mt-6")}>
-      <div className="flex flex-wrap items-center gap-4">
+      {/* phones: icon + text on top, full-width button below; wider screens: one row */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+        <div className="flex min-w-0 flex-1 items-start gap-4 sm:items-center">
         <span className={cx("grid h-11 w-11 shrink-0 place-items-center rounded-xl", tone)}><Icon name={verified ? "verified_user" : review ? "hourglass_top" : "badge"} fill={verified} /></span>
         <div className="min-w-0 flex-1">
           <div className="text-[15px] font-extrabold text-ink">{verified ? "Identity verified" : review ? "Verification under review" : "Verify your identity"}</div>
@@ -37,7 +39,8 @@ export function KycCard({ compact, hideVerified }: { compact?: boolean; hideVeri
           </div>
           {!verified && !review && <div className="mt-1 text-[11.5px] text-slate-400">We only keep your name, date of birth, state and the last 4 digits of your Aadhaar — never the full number.</div>}
         </div>
-        {!verified && !review && <Button icon="verified_user" loading={busy} onClick={start}>Verify with DigiLocker</Button>}
+        </div>
+        {!verified && !review && <Button icon="verified_user" loading={busy} onClick={start} className="w-full shrink-0 sm:w-auto">Verify with DigiLocker</Button>}
       </div>
     </Card>
   );
