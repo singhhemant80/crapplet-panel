@@ -145,6 +145,7 @@ nav a:hover::after{width:100%;}
 #mobile-overlay{position:fixed;inset:0;background:rgba(10,5,25,.55);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);z-index:49;opacity:0;pointer-events:none;transition:opacity .35s ease;}
 #mobile-overlay.show{opacity:1;pointer-events:all;}
 #mobile-drawer{position:fixed;top:0;right:0;bottom:0;width:min(88vw,360px);background:linear-gradient(160deg,#0f0620 0%,#1a0a38 40%,#0d0118 100%);z-index:50;overflow-y:auto;overflow-x:hidden;transform:translateX(100%);transition:transform .4s cubic-bezier(.22,1,.36,1);box-shadow:-20px 0 60px rgba(0,0,0,.5);}
+#mobile-drawer:not(.open){box-shadow:none!important}
 #mobile-drawer.open{transform:translateX(0);}
 #mobile-drawer::after{content:'';position:absolute;top:-80px;right:-60px;width:260px;height:260px;background:radial-gradient(circle,#a365fe44 0%,transparent 70%);pointer-events:none;z-index:0;border-radius:50%;}
 .drawer-glow-bottom{position:absolute;bottom:-60px;left:-40px;width:200px;height:200px;background:radial-gradient(circle,#6633cc33 0%,transparent 70%);border-radius:50%;pointer-events:none;z-index:0;}

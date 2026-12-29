@@ -69,9 +69,9 @@ const GROUPS: { name: string; slug: string; headline: string; type: ProductType;
   {
     name: "Forex VPS", slug: "forex-vps-hosting", headline: "Low-latency VPS for trading platforms", type: "VPS_FOREX", provisioner: "PROXMOX", os: "windows",
     plans: [
-      { pid: 26, name: "Forex VPS F1 (Trader Lite)", slug: "forex-vps-f1", tagline: "1–2 EAs, single broker account", monthly: 799, cpu: 2, ram: 4, disk: 80, features: ["MT4 / MT5 pre-installed", "< 5 ms broker latency", "DDoS protection"] },
-      { pid: 27, name: "Forex VPS F2 (Trader Pro)", slug: "forex-vps-f2", tagline: "5–10 EAs, multi-account trading", monthly: 999, cpu: 4, ram: 8, disk: 120, featured: true, features: ["MT4 / MT5 / cTrader", "< 2 ms broker latency", "Dedicated IPv4 + DDoS"] },
-      { pid: 28, name: "Forex VPS F3 (Trader Elite)", slug: "forex-vps-f3", tagline: "Unlimited EAs, fund managers", monthly: 1299, cpu: 8, ram: 16, disk: 160, features: ["All platforms included", "< 1 ms broker latency", "24/7 priority support"] },
+      { pid: 26, name: "Forex VPS F1 (Trader Lite)", slug: "forex-vps-f1", tagline: "1–2 EAs, single broker account", monthly: 799, cpu: 2, ram: 4, disk: 80, features: ["MT4 / MT5 pre-installed", "Low-latency network", "DDoS protection"] },
+      { pid: 27, name: "Forex VPS F2 (Trader Pro)", slug: "forex-vps-f2", tagline: "5–10 EAs, multi-account trading", monthly: 999, cpu: 4, ram: 8, disk: 120, featured: true, features: ["MT4 / MT5 / cTrader", "Low-latency network", "Dedicated IPv4 + DDoS"] },
+      { pid: 28, name: "Forex VPS F3 (Trader Elite)", slug: "forex-vps-f3", tagline: "Unlimited EAs, fund managers", monthly: 1299, cpu: 8, ram: 16, disk: 160, features: ["All platforms included", "Low-latency network", "24/7 priority support"] },
     ],
   },
   {
