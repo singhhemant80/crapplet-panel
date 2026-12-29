@@ -4,6 +4,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { api, date, invNo, money } from "@/lib/api";
 import { useSession } from "@/lib/session";
+import { trackPaidOrder } from "@/lib/ads-tracking";
 import { Alert, Badge, Button, Card, Field, Icon, Input, Loading, PageHeader, Table, Td, cx, toast, useApi } from "@/components/ui";
 
 declare global {
@@ -75,6 +76,12 @@ function InvoiceView() {
     } else if (sp.get("payment") === "success") toast.success("Payment received — thank you!");
     else if (sp.get("payment") === "failed") toast.error("Payment failed or was cancelled.");
   }, [sp, id, router, reload]);
+
+  // a new order placed in this browser has been paid: count it for Google Ads
+  useEffect(() => {
+    const paid = data?.invoice;
+    if (paid?.status === "PAID" && !paid.isWalletTopup) trackPaidOrder(paid.id, paid.total, paid.currency);
+  }, [data]);
 
   if (loading || !data) return <Loading />;
   const inv = data.invoice;

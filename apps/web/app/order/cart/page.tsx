@@ -9,6 +9,7 @@ import { Alert, Button, Card, Empty, Icon, Input, Loading, cx, toast } from "@/c
 import { OrderSteps } from "@/components/order-steps";
 import { PasswordField, passwordProblem } from "@/components/password-field";
 import { CurrencySwitch, readCurrency, useCurrency } from "@/lib/currency";
+import { markNewOrder, trackPaidOrder } from "@/lib/ads-tracking";
 
 export default function CartPage() {
   const router = useRouter();
@@ -57,6 +58,8 @@ export default function CartPage() {
       const items = base.items.map((it, n) => ({ ...it, rootPassword: passwords[cart!.items[n].key] || null }));
       const r = await api("/catalog/cart/checkout", { body: { ...base, items, acceptTos: tos, useCredit: true } });
       writeCart({ items: [], domains: [] });
+      markNewOrder(r.invoiceId);
+      if (r.paid) trackPaidOrder(r.invoiceId, r.total, qc); // paid from wallet credit
       router.push(r.paid ? `/client/services?ordered=1` : `/client/invoices/${r.invoiceId}`);
     } catch (e: any) {
       toast.error(e.message);
