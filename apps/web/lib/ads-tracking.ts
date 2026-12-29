@@ -7,7 +7,7 @@ declare global {
   }
 }
 
-const SRC = "/tracking.js?v=1"; // public-site/tracking.js
+const SRC = "/tracking.js?v=2"; // public-site/tracking.js
 const key = (invoiceId: string) => `ads-new-order:${invoiceId}`;
 
 function load(): Promise<void> {

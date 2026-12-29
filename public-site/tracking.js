@@ -1,14 +1,14 @@
 /* Crapplet — Google Ads conversion tracking (website, order pages and the invoice page).
  *  - Loads the Google tag, which remembers the ad click.
  *  - Counts a paid new order with its amount: window.crappletTrackPurchase(), called by the panel's invoice page.
- *  - Counts taps on a phone number once PHONE_LABEL is filled in.
+ *  - Counts taps on a phone number (the "Website phone tap" action).
  * Only the page address without its query string is sent, so tokens and invoice return codes never leave the site. */
 (function () {
   'use strict';
   if (window.crappletTrackPurchase) return;
   var AW = 'AW-641395315';
   var PURCHASE_LABEL = 'VuH5CMa0uOIcEPPU67EC';
-  var PHONE_LABEL = '';
+  var PHONE_LABEL = 'f8g1CNOs69cdEPPU67EC';
 
   window.dataLayer = window.dataLayer || [];
   function gtag() { window.dataLayer.push(arguments); }
