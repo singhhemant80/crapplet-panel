@@ -414,20 +414,57 @@ adminCore.post(
   }),
 );
 
+/** Cancel one order: its unpaid invoice, reserved IPs and undelivered services / domains. */
+async function cancelOrder(id: string, actorId: string, fraud = false) {
+  const o = await prisma.order.findUniqueOrThrow({ where: { id }, include: { invoice: true } });
+  if (o.invoice?.status === "UNPAID") await cancelInvoice(o.invoice.id, fraud ? "Order marked as fraud" : "Order cancelled");
+  await releaseOrderReservations(o.id);
+  await prisma.service.updateMany({ where: { orderId: o.id, status: { in: ["PENDING", "FAILED"] } }, data: { status: "CANCELLED" } });
+  await prisma.domain.updateMany({ where: { orderId: o.id, status: { in: ["PENDING", "PENDING_TRANSFER"] } }, data: { status: "CANCELLED" } });
+  if (fraud) await prisma.order.update({ where: { id: o.id }, data: { status: "FRAUD", statusLocked: true } });
+  else await syncOrderStatus(o.id);
+  await audit({ actorId, action: fraud ? "order.fraud" : "order.cancelled", entity: "order", entityId: o.id });
+}
+
 adminCore.post(
   "/orders/:id/cancel",
   requireStaff("orders.manage"),
   ah(async (req, res) => {
     const { fraud } = parse(z.object({ fraud: z.boolean().default(false) }), req.body ?? {});
-    const o = await prisma.order.findUniqueOrThrow({ where: { id: req.params.id }, include: { invoice: true } });
-    if (o.invoice?.status === "UNPAID") await cancelInvoice(o.invoice.id, fraud ? "Order marked as fraud" : "Order cancelled");
-    await releaseOrderReservations(o.id);
-    await prisma.service.updateMany({ where: { orderId: o.id, status: { in: ["PENDING", "FAILED"] } }, data: { status: "CANCELLED" } });
-    await prisma.domain.updateMany({ where: { orderId: o.id, status: { in: ["PENDING", "PENDING_TRANSFER"] } }, data: { status: "CANCELLED" } });
-    if (fraud) await prisma.order.update({ where: { id: o.id }, data: { status: "FRAUD", statusLocked: true } });
-    else await syncOrderStatus(o.id);
-    await audit({ actorId: req.user!.id, action: fraud ? "order.fraud" : "order.cancelled", entity: "order", entityId: o.id });
+    await cancelOrder(req.params.id, req.user!.id, fraud);
     res.json({ ok: true });
+  }),
+);
+
+/**
+ * Cancel (or mark as fraud) many orders at once. Only orders that haven't been delivered are touched:
+ * pending ones. Orders with a running or suspended service, or already cancelled / terminated, are
+ * skipped and counted — cancel those one by one from the order page (it can terminate services).
+ */
+adminCore.post(
+  "/orders/bulk-cancel",
+  requireStaff("orders.manage"),
+  ah(async (req, res) => {
+    const b = parse(z.object({ ids: z.array(z.string().min(1)).min(1).max(500), fraud: z.boolean().default(false) }), req.body);
+    const orders = await prisma.order.findMany({ where: { id: { in: [...new Set(b.ids)] } }, select: { id: true, number: true, status: true, invoice: { select: { status: true } }, services: { select: { status: true } } } });
+    const out = { done: 0, skipped: 0, reasons: {} as Record<string, number>, failed: [] as string[] };
+    const skip = (why: string) => {
+      out.skipped++;
+      out.reasons[why] = (out.reasons[why] ?? 0) + 1;
+    };
+    for (const o of orders) {
+      if (["CANCELLED", "FRAUD", "TERMINATED"].includes(o.status) && !b.fraud) { skip("Already cancelled / terminated"); continue; }
+      if (o.services.some((s) => ["ACTIVE", "SUSPENDED", "PROVISIONING"].includes(s.status))) { skip("Has a delivered service — open the order to terminate it"); continue; }
+      if (o.invoice?.status === "PAID") { skip("Invoice already paid — refund or cancel it from the order"); continue; }
+      try {
+        await cancelOrder(o.id, req.user!.id, b.fraud);
+        out.done++;
+      } catch (e) {
+        out.failed.push(`${o.number}: ${(e as Error).message}`);
+      }
+    }
+    if (orders.length < b.ids.length) skip("Not found");
+    res.json(out);
   }),
 );
 

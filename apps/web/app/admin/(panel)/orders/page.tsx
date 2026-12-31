@@ -98,6 +98,7 @@ function Orders() {
       >
         <BulkBar count={pick.sel.length} onClear={pick.clear}>
           <RemindButton ids={pick.sel} path="/admin/reminders/orders" what="Reminder" confirmText={`Send reminders for the ${pick.sel.length} selected order(s)?\n• Unpaid order → payment reminder for its invoice\n• Suspended service → "pay to restore" reminder\nPaid orders with nothing suspended are skipped.`} onDone={() => { pick.clear(); reload(); }} />
+          <BulkCancel ids={pick.sel} onDone={() => { pick.clear(); reload(); }} />
         </BulkBar>
         {loading && !data ? <Loading /> : !data?.orders.length ? (
           <Empty icon="shopping_bag" title={filtered || status ? "No orders match" : "No orders yet"}>
@@ -249,4 +250,37 @@ function Actions({ o, busy, accept, cancel, fraud }: { o: any; busy: boolean; ac
 
 export default function Page() {
   return <Suspense fallback={<Loading />}><Orders /></Suspense>;
+}
+
+/** Cancel / mark as fraud every selected order that hasn't been delivered. */
+function BulkCancel({ ids, onDone }: { ids: string[]; onDone: () => void }) {
+  const [busy, setBusy] = useState<"" | "cancel" | "fraud">("");
+  async function run(fraud: boolean) {
+    const n = ids.length;
+    if (!confirm(fraud
+      ? `Mark the ${n} selected order(s) as fraud?\nTheir unpaid invoices are cancelled and reserved IPs released. Orders with a delivered service or a paid invoice are skipped.`
+      : `Cancel the ${n} selected order(s)?\nTheir unpaid invoices are cancelled, reserved IPs released and services not set up yet cancelled. Orders with a delivered service or a paid invoice are skipped.`)) return;
+    setBusy(fraud ? "fraud" : "cancel");
+    try {
+      const r = await api<{ done: number; skipped: number; reasons: Record<string, number>; failed: string[] }>("/admin/orders/bulk-cancel", { body: { ids, fraud } });
+      const why = Object.entries(r.reasons).map(([k, c]) => `${c} — ${k.toLowerCase()}`).join("; ");
+      if (r.done) toast.success(`${r.done} order${r.done === 1 ? "" : "s"} ${fraud ? "marked as fraud" : "cancelled"}${r.skipped ? ` · ${r.skipped} skipped (${why})` : ""}`);
+      else toast.error(`Nothing ${fraud ? "marked" : "cancelled"}${why ? ` — ${why}` : ""}`);
+      if (r.failed.length) toast.error(`Failed: ${r.failed.slice(0, 3).join("; ")}${r.failed.length > 3 ? ` (+${r.failed.length - 3})` : ""}`);
+      onDone();
+    } catch (e: any) {
+      toast.error(e.message);
+    }
+    setBusy("");
+  }
+  return (
+    <>
+      <button disabled={!!busy} onClick={() => run(false)} className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-line bg-white px-3 text-[13px] font-bold text-slate-700 hover:border-rose-300 hover:text-rose-700 disabled:opacity-60">
+        <Icon name="cancel" className="text-[18px]" />{busy === "cancel" ? "Cancelling…" : "Cancel orders"}
+      </button>
+      <button disabled={!!busy} onClick={() => run(true)} className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-line bg-white px-3 text-[13px] font-bold text-slate-700 hover:border-rose-300 hover:text-rose-700 disabled:opacity-60">
+        <Icon name="gpp_bad" className="text-[18px]" />{busy === "fraud" ? "Marking…" : "Mark as fraud"}
+      </button>
+    </>
+  );
 }
