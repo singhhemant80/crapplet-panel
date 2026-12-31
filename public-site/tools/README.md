@@ -18,3 +18,8 @@ python3 build-icons.py package/material-symbols-outlined.woff2
 
 A page's Tailwind settings (colours, fonts) live in its `<script type="application/json" id="tailwind-config">`.
 New page: copy an existing page's `<head>`, then run `npm run build-css`.
+
+## Footer
+
+The footer is shared by every page. Edit `tools/footer.html` (markup) or `tools/footer.css` (styles), then run
+`node tools/sync-footer.mjs` to copy it into all pages.

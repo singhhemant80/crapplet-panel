@@ -1,0 +1,54 @@
+/* ═══════════ Crapplet site footer (shared by every page; synced into pages by tools/sync-footer.mjs) ═══════════ */
+.cfoot{position:relative;overflow:hidden;width:100%;background:#1a0b3d;color:#d7cdf3;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+.cfoot *{box-sizing:border-box}
+.cfoot a{text-decoration:none;color:inherit}
+.cfoot .cf-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center top;filter:saturate(1.1)}
+.cfoot .cf-ov{position:absolute;inset:0;background:linear-gradient(180deg,rgba(22,8,52,.25) 0%,rgba(22,8,52,.6) 38%,rgba(17,7,40,.96) 70%)}
+.cfoot .cf-in{position:relative;max-width:1240px;margin:0 auto;padding:0 40px}
+.cfoot .cf-ico{width:18px;height:18px;flex:none}
+.cfoot .cf-hero{text-align:center;padding:64px 0 30px}
+.cfoot .cf-hero h2{margin:0;font-size:36px;line-height:1.2;color:#fff;font-weight:800;letter-spacing:-.01em}
+.cfoot .cf-hero p{margin:10px 0 0;color:#e1d7fb;font-size:15px}
+.cfoot .cf-btns{display:inline-flex;flex-wrap:wrap;justify-content:center;gap:12px;margin-top:22px}
+.cfoot .cf-b1{background:linear-gradient(90deg,#a365fe,#7c5cff);color:#fff!important;font-weight:800;padding:14px 26px;border-radius:14px;box-shadow:0 10px 30px -10px #a365fe;transition:transform .15s}
+.cfoot .cf-b2{display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.3);color:#fff!important;font-weight:700;padding:13px 22px;border-radius:14px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);transition:background .15s}
+.cfoot .cf-b1:hover{transform:translateY(-2px)}
+.cfoot .cf-b2:hover{background:rgba(255,255,255,.2)}
+.cfoot .cf-svcs{display:grid;grid-template-columns:repeat(6,1fr);gap:14px}
+.cfoot .cf-svc{display:block;background:rgba(20,10,48,.45);border:1px solid rgba(255,255,255,.16);border-radius:18px;padding:18px 16px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);transition:transform .15s,border-color .15s,background .15s}
+.cfoot .cf-svc:hover{transform:translateY(-3px);border-color:rgba(196,163,255,.6);background:rgba(40,18,90,.55)}
+.cfoot .cf-svc .cf-i{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;background:linear-gradient(135deg,#a365fe,#5b8cff);color:#fff;margin-bottom:12px;box-shadow:0 8px 20px -8px rgba(163,101,254,.8)}
+.cfoot .cf-svc b{display:block;color:#fff;font-size:15px;font-weight:700}
+.cfoot .cf-svc small{display:block;font-size:12.5px;color:#cdbff0;margin-top:2px}
+.cfoot .cf-grid{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr 1.3fr;gap:34px;padding:40px 0 32px;margin-top:34px;border-top:1px solid rgba(255,255,255,.14)}
+.cfoot h3{margin:0 0 14px;color:#fff;font-size:15px;font-weight:800}
+.cfoot nav a{display:block;font-size:14px;padding:5px 0;color:#c9bdea;transition:color .15s}
+.cfoot nav a:hover{color:#fff}
+.cfoot .cf-logo{background:#fff;border-radius:14px;padding:9px 13px;display:inline-block}
+.cfoot .cf-logo img{height:34px;width:auto;display:block}
+.cfoot .cf-about{font-size:14px;line-height:1.7;margin:16px 0}
+.cfoot .cf-soc{display:flex;gap:10px}
+.cfoot .cf-soc a{width:38px;height:38px;border-radius:12px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);display:grid;place-items:center;color:#fff;transition:background .15s}
+.cfoot .cf-soc a:hover{background:rgba(163,101,254,.45)}
+.cfoot .cf-ct{display:flex;gap:10px;align-items:flex-start;font-size:14px;margin-bottom:11px;color:#efe8ff;line-height:1.45}
+.cfoot .cf-ct .cf-ico{color:#c4a3ff;margin-top:1px}
+.cfoot .cf-bottom{border-top:1px solid rgba(255,255,255,.14);padding:18px 0 24px;display:flex;justify-content:space-between;align-items:center;gap:20px;font-size:13px;color:#bfb2e6}
+.cfoot .cf-pay{background:#fff;border-radius:12px;padding:6px 10px;display:inline-flex;gap:6px;align-items:center}
+.cfoot .cf-pay img{height:28px;width:auto;display:block}
+@media (max-width:1024px){
+  .cfoot .cf-svcs{grid-template-columns:repeat(3,1fr)}
+  .cfoot .cf-grid{grid-template-columns:repeat(3,1fr)}
+  .cfoot .cf-brand{grid-column:1/-1}
+}
+@media (max-width:640px){
+  .cfoot .cf-in{padding:0 18px}
+  .cfoot .cf-hero{padding:44px 0 24px}
+  .cfoot .cf-hero h2{font-size:25px}
+  .cfoot .cf-svcs{grid-template-columns:repeat(2,1fr);gap:10px}
+  .cfoot .cf-svc{padding:14px 12px;border-radius:15px}
+  .cfoot .cf-svc .cf-i{width:36px;height:36px;margin-bottom:9px}
+  .cfoot .cf-grid{grid-template-columns:repeat(2,1fr);gap:26px 18px;padding:30px 0 24px}
+  .cfoot .cf-contact{grid-column:1/-1}
+  .cfoot .cf-bottom{flex-direction:column-reverse;align-items:flex-start}
+  .cfoot .cf-pay img{height:24px}
+}
