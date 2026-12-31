@@ -2,7 +2,7 @@
 /** Customer ↔ GST register: show what the register says and fill the customer's details from it. */
 import { useState } from "react";
 import { api } from "@/lib/api";
-import { Button, Icon, Modal, cx, toast } from "@/components/ui";
+import { Button, Icon, Modal, cx, toast, useApi } from "@/components/ui";
 
 const LABEL: Record<string, string> = { companyName: "Company", address1: "Address", address2: "Address line 2", city: "City", state: "State", stateCode: "GST state code", postcode: "PIN code", country: "Country" };
 
@@ -10,6 +10,7 @@ const LABEL: Record<string, string> = { companyName: "Company", address1: "Addre
 export function GstItem({ clientId, p, onDone }: { clientId: string; p: any; onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState<any>(null);
+  const on = useApi("/admin/gst-sync/status").data?.enabled;
   const active = /^active$/i.test(p.gstStatus ?? "");
   async function check() {
     setBusy(true);
@@ -43,7 +44,7 @@ export function GstItem({ clientId, p, onDone }: { clientId: string; p: any; onD
             <span className="text-mute" title={p.gstLegalName ?? undefined}>{p.gstLegalName ? `${p.gstLegalName} · ` : ""}{new Date(p.gstVerifiedAt).toLocaleDateString("en-IN", { dateStyle: "medium" })}</span>
           </div>
         )}
-        {p.gstin && <button disabled={busy} onClick={check} className="inline-flex items-center gap-1 text-[12.5px] font-bold text-primary-dark hover:underline disabled:opacity-50"><Icon name="sync" className="text-[16px]" />{busy && !preview ? "Checking…" : "Sync with GST"}</button>}
+        {p.gstin && on && <button disabled={busy} onClick={check} className="inline-flex items-center gap-1 text-[12.5px] font-bold text-primary-dark hover:underline disabled:opacity-50"><Icon name="sync" className="text-[16px]" />{busy && !preview ? "Checking…" : "Sync with GST"}</button>}
       </dd>
       <Modal open={!!preview} onClose={() => setPreview(null)} title={`GST register · ${preview?.details.gstin ?? ""}`}>
         {preview && (
@@ -81,6 +82,7 @@ export function GstItem({ clientId, p, onDone }: { clientId: string; p: any; onD
 /** Customers list: sync everyone with a GSTIN, a batch at a time (each lookup is a paid Cashfree call). */
 export function GstSyncAll({ onDone }: { onDone: () => void }) {
   const [busy, setBusy] = useState(false);
+  const on = useApi("/admin/gst-sync/status").data?.enabled;
   async function run() {
     if (!confirm("Fill customer details from the GST register for customers with a GSTIN (not checked in the last 30 days)?\nUp to 50 customers per run — each lookup is a paid Cashfree call.")) return;
     setBusy(true);
@@ -94,5 +96,6 @@ export function GstSyncAll({ onDone }: { onDone: () => void }) {
     }
     setBusy(false);
   }
+  if (!on) return null;
   return <Button variant="outline" icon="sync" loading={busy} onClick={run}>Sync GST details</Button>;
 }

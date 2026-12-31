@@ -78,11 +78,12 @@ adminKyc.put(
         clientSecret: z.string().trim().max(300),
         require: z.enum(["optional", "all_orders", "servers"]),
         onMismatch: z.enum(["review", "accept"]),
+        gstSync: z.boolean(),
       }).partial(),
       req.body,
     );
     const s = await saveKycSettings(b);
-    await audit({ actorId: req.user!.id, action: "kyc.settings_updated", entity: "setting", entityId: "kyc", details: { enabled: s.enabled, sandbox: s.sandbox, require: s.require, onMismatch: s.onMismatch, secretChanged: !!b.clientSecret && !b.clientSecret.startsWith("••") } });
+    await audit({ actorId: req.user!.id, action: "kyc.settings_updated", entity: "setting", entityId: "kyc", details: { enabled: s.enabled, gstSync: s.gstSync, sandbox: s.sandbox, require: s.require, onMismatch: s.onMismatch, secretChanged: !!b.clientSecret && !b.clientSecret.startsWith("••") } });
     res.json({ settings: publicKycSettings(s) });
   }),
 );

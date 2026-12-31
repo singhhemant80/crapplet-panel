@@ -20,7 +20,7 @@ export default function KycAdmin() {
     try {
       const r = await api("/admin/kyc/settings", { method: "PUT", body });
       setF({ ...r.settings });
-      toast.success(r.settings.enabled ? "Identity verification is ON" : "Identity verification is OFF");
+      toast.success(patch && "gstSync" in patch ? (r.settings.gstSync ? "GST sync is ON" : "GST sync is OFF") : r.settings.enabled ? "Identity verification is ON" : "Identity verification is OFF");
       reload();
     } catch (e: any) {
       toast.error(e.message);
@@ -51,6 +51,17 @@ export default function KycAdmin() {
           <div key={l as string} className="flex items-center gap-3 rounded-2xl border border-line bg-white p-4"><Icon name={ic as string} className={cx("text-[26px]", tone as string)} /><div><div className="text-2xl font-extrabold text-ink">{n as number}</div><div className="text-[13px] text-mute">{l as string} customers</div></div></div>
         ))}
       </div>
+
+      <Card title="GST sync">
+        <div className="flex flex-wrap items-center gap-4">
+          <span className={cx("grid h-11 w-11 shrink-0 place-items-center rounded-xl", f.gstSync ? "bg-emerald-50 text-emerald-600" : "bg-slate-100 text-slate-500")}><Icon name="receipt_long" /></span>
+          <div className="min-w-0 flex-1">
+            <div className="text-[15px] font-extrabold text-ink">GST sync is {f.gstSync ? "ON" : "OFF"}</div>
+            <div className="text-[13px] text-mute">Fills a customer's company name, address, city, state and PIN code from their GSTIN on the GST register — automatically when a GSTIN is added or changed, and with "Sync with GST" on the customer page. Uses the Cashfree keys below; each lookup is a paid Cashfree call.</div>
+          </div>
+          <Button variant={f.gstSync ? "outline" : "primary"} icon={f.gstSync ? "toggle_off" : "toggle_on"} loading={busy} onClick={() => save({ gstSync: !f.gstSync })}>{f.gstSync ? "Turn off" : "Turn on"}</Button>
+        </div>
+      </Card>
 
       <Card title="Settings">
         <div className="grid gap-4 sm:grid-cols-2">

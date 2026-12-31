@@ -37,6 +37,7 @@ export async function lookupGstin(raw: string): Promise<GstDetails> {
   const gstin = raw.trim().toUpperCase();
   if (!GSTIN_RE.test(gstin)) throw badRequest("That doesn't look like a valid GSTIN (15 characters, e.g. 23ABCDE1234F1Z5)");
   const s = await getKycSettings();
+  if (!s.gstSync) throw badRequest("GST sync is switched off — turn it on under Customers → Identity (KYC)");
   if (!s.clientId || !s.clientSecret) throw badRequest("Add the Cashfree SecureID keys under Customers → Identity (KYC) first — GST lookup uses the same keys");
   let j: J;
   try {
@@ -110,7 +111,9 @@ export async function syncCustomerGst(userId: string, opts: { apply?: boolean; g
 
 /** For the customer's own GSTIN change: fill the details in the background, never failing their save. */
 export function syncCustomerGstLater(userId: string) {
-  setTimeout(() => {
+  setTimeout(async () => {
+    // switched off: nothing happens (and nothing is paid for)
+    if (!(await getKycSettings().catch(() => null))?.gstSync) return;
     syncCustomerGst(userId, { apply: true }).catch((e) => console.warn(`[gst] sync for ${userId} skipped: ${(e as Error).message}`));
   }, 0);
 }

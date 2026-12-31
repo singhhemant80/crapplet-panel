@@ -81,11 +81,17 @@ after(async () => {
 
 
 test("staff preview then apply the GST register's details", async () => {
-  // no keys yet → explained
-  let r = await staff.req("POST", `/admin/clients/${ids.user}/gst-sync`, {});
-  assert.equal(r.status, 400);
-  assert.match(r.json.error, /Cashfree SecureID keys/);
+  // no keys yet → it can't be switched on
+  assert.equal((await staff.req("PUT", "/admin/kyc/settings", { gstSync: true })).status, 400);
+  let r: any;
   assert.equal((await staff.req("PUT", "/admin/kyc/settings", { clientId: "CF_ID", clientSecret: "CF_SECRET" })).status, 200);
+  // off by default → refused, and the customer page knows
+  assert.equal((await staff.req("GET", "/admin/gst-sync/status")).json.enabled, false);
+  r = await staff.req("POST", `/admin/clients/${ids.user}/gst-sync`, {});
+  assert.equal(r.status, 400);
+  assert.match(r.json.error, /switched off/);
+  assert.equal((await staff.req("PUT", "/admin/kyc/settings", { gstSync: true })).status, 200);
+  assert.equal((await staff.req("GET", "/admin/gst-sync/status")).json.enabled, true);
   r = await staff.req("POST", `/admin/clients/${ids.user}/gst-sync`, {});
   assert.equal(r.status, 200, JSON.stringify(r.json));
   assert.equal(r.json.applied, false);
@@ -122,6 +128,15 @@ test("a wrong GSTIN is explained; a customer's new GSTIN fills their details by 
   const p = await prisma.clientProfile.findUniqueOrThrow({ where: { userId: ids.user } });
   assert.equal(p.city, "Indore");
   assert.equal(p.postcode, "452010");
+  // switched off: a new GSTIN doesn't touch the details (and nothing is looked up)
+  await staff.req("PUT", "/admin/kyc/settings", { gstSync: false });
+  const n = calls.length;
+  await prisma.clientProfile.update({ where: { userId: ids.user }, data: { gstin: null, city: "Kept" } });
+  await client.req("PUT", "/client/profile", { firstName: "Rahul", lastName: "Sharma", phone: "+919876543210", companyName: "", gstin: GST, address1: "Somewhere road", city: "Kept", state: "Madhya Pradesh", country: "IN", postcode: "110001" });
+  await new Promise((r) => setTimeout(r, 500));
+  assert.equal((await prisma.clientProfile.findUniqueOrThrow({ where: { userId: ids.user } })).city, "Kept");
+  assert.equal(calls.length, n);
+  await staff.req("PUT", "/admin/kyc/settings", { gstSync: true });
   // bulk: nothing due (just checked)
   const all = await staff.req("POST", "/admin/clients/gst-sync-all", { days: 30 });
   assert.equal(all.status, 200);

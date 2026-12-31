@@ -275,6 +275,16 @@ adminCore.put(
   }),
 );
 
+/** is GST sync switched on (for showing the buttons) */
+adminCore.get(
+  "/gst-sync/status",
+  requireStaff("clients.view"),
+  ah(async (_req, res) => {
+    const { getKycSettings } = await import("../kyc/kyc");
+    res.json({ enabled: (await getKycSettings()).gstSync });
+  }),
+);
+
 /** GST register → customer details: preview (apply false) or write them (apply true) */
 adminCore.post(
   "/clients/:id/gst-sync",
@@ -310,7 +320,7 @@ adminCore.post(
       } catch (e) {
         const msg = (e as Error).message;
         // no keys / Cashfree down: stop, nothing else would work either
-        if (/Cashfree SecureID keys|Couldn't reach Cashfree|GST lookup failed/.test(msg) && !out.synced) throw e;
+        if (/switched off|Cashfree SecureID keys|Couldn.t reach Cashfree|GST lookup failed/.test(msg) && !out.synced) throw e;
         out.failed.push(msg);
         // a GSTIN that's invalid or not on the register: mark it checked so it isn't retried (and paid for) every batch
         if ((e as HttpError).status === 404 || /valid GSTIN/.test(msg)) await prisma.clientProfile.update({ where: { userId: r.userId }, data: { gstVerifiedAt: new Date(), gstStatus: "Not found" } }).catch(() => undefined);

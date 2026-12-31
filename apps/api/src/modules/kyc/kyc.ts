@@ -27,10 +27,12 @@ export interface KycSettings {
   require: KycRequire;
   /** names that don't match: send to staff for review, or accept */
   onMismatch: "review" | "accept";
+  /** fill customer details from their GSTIN (same Cashfree keys) — off by default, each lookup is paid */
+  gstSync: boolean;
 }
 type Stored = Omit<KycSettings, "clientSecret"> & { clientSecretEnc?: string };
 
-export const KYC_DEFAULTS: Omit<KycSettings, "clientSecret"> = { enabled: false, sandbox: true, clientId: "", require: "optional", onMismatch: "review" };
+export const KYC_DEFAULTS: Omit<KycSettings, "clientSecret"> = { enabled: false, sandbox: true, clientId: "", require: "optional", onMismatch: "review", gstSync: false };
 /** product types that count as "servers" for require = servers */
 export const SERVER_TYPES = ["VPS_LINUX", "VPS_WINDOWS", "VPS_FOREX", "TALLY", "VPS_N8N", "VPS_MINECRAFT", "VPS_GOLD", "DEDICATED", "GPU", "COLOCATION"];
 
@@ -56,6 +58,7 @@ export async function saveKycSettings(input: Partial<KycSettings>) {
   const cur = await getKycSettings();
   const next = { ...cur, ...input };
   if (!input.clientSecret || input.clientSecret.startsWith("••")) next.clientSecret = cur.clientSecret;
+  if (next.gstSync && (!next.clientId || !next.clientSecret)) throw new HttpError(400, "Enter the Cashfree SecureID Client ID and Client Secret before switching GST sync on");
   if (next.enabled && (!next.clientId || !next.clientSecret)) throw new HttpError(400, "Enter the Cashfree SecureID Client ID and Client Secret before switching verification on");
   const { clientSecret, ...rest } = next;
   const stored: Stored = { ...rest, clientSecretEnc: clientSecret ? encrypt(clientSecret) : "" };
