@@ -7,6 +7,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { api, date, invNo, money } from "@/lib/api";
 import { Ago, planIcon } from "@/components/admin/list-kit";
 import { KycPanel } from "@/components/admin/kyc";
+import { GstItem } from "@/components/admin/gst-sync";
 import { LiveBadge, useLiveStates } from "@/components/live-state";
 import { Alert, Badge, Button, Card, Copy, Field, Icon, Input, Loading, PageHeader, Modal, Select, Table, Td, Textarea, Toggle, cx, toast, useApi } from "@/components/ui";
 
@@ -112,7 +113,7 @@ export default function ClientDetail() {
               <Item k="City / postcode" v={[p.city, p.postcode].filter(Boolean).join(" – ")} />
               <Item k="State" v={p.state ? `${p.state}${p.stateCode ? ` (GST code ${p.stateCode})` : ""}` : ""} />
               <Item k="Country" v={COUNTRY[p.country] ?? p.country} />
-              <Item k="GSTIN" v={p.gstin} mono />
+              <GstItem clientId={id} p={p} onDone={reload} />
               <Item k="PAN" v={p.pan} mono />
               <div>
                 <dt className="text-[11.5px] font-bold uppercase tracking-wide text-mute">Billing currency</dt>

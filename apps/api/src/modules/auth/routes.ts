@@ -170,6 +170,7 @@ authRouter.post(
       },
     });
     if (affiliate) await prisma.affiliate.update({ where: { id: affiliate.id }, data: { visitors: { increment: 0 } } });
+    if (body.gstin) (await import("../billing/gst-sync")).syncCustomerGstLater(user.id);
     await sendVerification(user);
     await queueEmail("auth.welcome", user.email, { name: user.firstName }, user.id);
     await audit({ actorId: user.id, userId: user.id, action: "client.registered", ip: clientIp(req) });

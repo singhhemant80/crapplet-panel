@@ -194,7 +194,7 @@ clientRouter.put(
     const stateCode = resolveStateCode(b.country, b.state, b.gstin, b.stateCode);
     // Billing currency follows the country until the first invoice: Indian accounts bill in INR (with GST),
     // overseas accounts in USD (or another enabled currency they pick). After that only support can change it.
-    const cur = await prisma.clientProfile.findUnique({ where: { userId: req.user!.id }, select: { currency: true, creditBalance: true } });
+    const cur = await prisma.clientProfile.findUnique({ where: { userId: req.user!.id }, select: { currency: true, creditBalance: true, gstin: true } });
     const fresh = !(await prisma.invoice.count({ where: { userId: req.user!.id } })) && !(cur?.creditBalance ?? 0);
     let currency: string | undefined;
     if (fresh) {
@@ -217,6 +217,8 @@ clientRouter.put(
         },
       },
     });
+    // a new / changed GSTIN: fill the billing details from the GST register
+    if (b.gstin && b.gstin.toUpperCase() !== (cur?.gstin ?? "").toUpperCase()) (await import("../billing/gst-sync")).syncCustomerGstLater(req.user!.id);
     res.json({ ok: true });
   }),
 );

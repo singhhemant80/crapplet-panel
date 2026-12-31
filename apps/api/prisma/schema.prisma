@@ -143,6 +143,11 @@ model ClientProfile {
   user          User    @relation(fields: [userId], references: [id], onDelete: Cascade)
   companyName   String?
   gstin         String?
+  /// GSTIN checked on the GST register (Cashfree): when, and what it said
+  gstVerifiedAt DateTime?
+  gstLegalName  String?
+  gstTradeName  String?
+  gstStatus     String?
   pan           String?
   address1      String  @default("")
   address2      String?

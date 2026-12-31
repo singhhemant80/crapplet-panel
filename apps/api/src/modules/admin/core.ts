@@ -7,7 +7,7 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma, Prisma, InvoiceStatus, ServiceStatus, BillingCycle, OrderStatus } from "../../db";
 import { dateRange, str } from "../../lib/filters";
-import { ah, badRequest, conflict, notFound, pageParams, parse } from "../../lib/http";
+import { ah, badRequest, conflict, HttpError, notFound, pageParams, parse } from "../../lib/http";
 import { audit } from "../../lib/audit";
 import { cartSchema, rootPasswordSchema, hostingPasswordSchema } from "../orders/pricing";
 import { decrypt, encrypt, randomToken } from "../../lib/crypto";
@@ -268,8 +268,56 @@ adminCore.put(
       },
     });
     if (status && status !== "ACTIVE") await prisma.session.updateMany({ where: { userId: req.params.id, revokedAt: null }, data: { revokedAt: new Date() } });
+    // staff entered a new GSTIN: fill the details from the GST register
+    if (profile.gstin && profile.gstin.toUpperCase() !== (current?.gstin ?? "").toUpperCase()) (await import("../billing/gst-sync")).syncCustomerGstLater(req.params.id);
     await audit({ actorId: req.user!.id, userId: req.params.id, action: "client.updated", details: { fields: Object.keys(b), ...(emailChanged ? { emailFrom: user.email, emailTo: email } : {}) } });
     res.json({ ok: true });
+  }),
+);
+
+/** GST register → customer details: preview (apply false) or write them (apply true) */
+adminCore.post(
+  "/clients/:id/gst-sync",
+  requireStaff("clients.manage"),
+  ah(async (req, res) => {
+    const b = parse(z.object({ apply: z.boolean().default(false), gstin: z.string().trim().max(20).optional() }), req.body ?? {});
+    const { syncCustomerGst } = await import("../billing/gst-sync");
+    const r = await syncCustomerGst(req.params.id, b);
+    if (r.applied) await audit({ actorId: req.user!.id, userId: req.params.id, action: "client.gst_synced", details: { gstin: r.details.gstin, status: r.details.status, changed: r.changes.map((c) => c.field) } });
+    res.json(r);
+  }),
+);
+
+/**
+ * Sync every customer who has a GSTIN (not checked in the last `days` days), up to `limit` at a time.
+ * Each lookup is a paid Cashfree call, so it goes in batches.
+ */
+adminCore.post(
+  "/clients/gst-sync-all",
+  requireStaff("clients.manage"),
+  ah(async (req, res) => {
+    const b = parse(z.object({ limit: z.number().int().min(1).max(200).default(50), days: z.number().int().min(0).max(3650).default(30) }), req.body ?? {});
+    const since = new Date(Date.now() - b.days * 86400_000);
+    const where = { gstin: { not: null }, NOT: { gstin: "" }, OR: [{ gstVerifiedAt: null }, { gstVerifiedAt: { lt: since } }] };
+    const [rows, left] = await Promise.all([prisma.clientProfile.findMany({ where, select: { userId: true }, take: b.limit, orderBy: { gstVerifiedAt: { sort: "asc", nulls: "first" } } }), prisma.clientProfile.count({ where })]);
+    const { syncCustomerGst } = await import("../billing/gst-sync");
+    const out = { synced: 0, changed: 0, failed: [] as string[], remaining: Math.max(0, left - rows.length) };
+    for (const r of rows) {
+      try {
+        const x = await syncCustomerGst(r.userId, { apply: true });
+        out.synced++;
+        if (x.changes.length) out.changed++;
+      } catch (e) {
+        const msg = (e as Error).message;
+        // no keys / Cashfree down: stop, nothing else would work either
+        if (/Cashfree SecureID keys|Couldn't reach Cashfree|GST lookup failed/.test(msg) && !out.synced) throw e;
+        out.failed.push(msg);
+        // a GSTIN that's invalid or not on the register: mark it checked so it isn't retried (and paid for) every batch
+        if ((e as HttpError).status === 404 || /valid GSTIN/.test(msg)) await prisma.clientProfile.update({ where: { userId: r.userId }, data: { gstVerifiedAt: new Date(), gstStatus: "Not found" } }).catch(() => undefined);
+      }
+    }
+    await audit({ actorId: req.user!.id, action: "client.gst_sync_all", details: { synced: out.synced, changed: out.changed, failed: out.failed.length } });
+    res.json(out);
   }),
 );
 

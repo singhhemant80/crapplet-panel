@@ -1,0 +1,4 @@
+ALTER TABLE "ClientProfile" ADD COLUMN IF NOT EXISTS "gstVerifiedAt" TIMESTAMP(3);
+ALTER TABLE "ClientProfile" ADD COLUMN IF NOT EXISTS "gstLegalName" TEXT;
+ALTER TABLE "ClientProfile" ADD COLUMN IF NOT EXISTS "gstTradeName" TEXT;
+ALTER TABLE "ClientProfile" ADD COLUMN IF NOT EXISTS "gstStatus" TEXT;

@@ -76,7 +76,7 @@ function base(s: KycSettings) {
   if (process.env.NODE_ENV !== "production" && process.env.CASHFREE_KYC_BASE) return process.env.CASHFREE_KYC_BASE;
   return s.sandbox ? "https://sandbox.cashfree.com/verification" : "https://api.cashfree.com/verification";
 }
-async function cf<T>(s: KycSettings, method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
+export async function cf<T>(s: KycSettings, method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
     res = await fetch(base(s) + path, {

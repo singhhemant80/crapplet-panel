@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { api, money } from "@/lib/api";
+import { GstSyncAll } from "@/components/admin/gst-sync";
 import { Badge, Button, Empty, Field, Icon, Input, Loading, Modal, PageHeader, Pager, cx, toast, useApi } from "@/components/ui";
 import { emptyProfile, ProfileFields } from "@/components/profile-fields";
 import { Ago, Avatar, FilterSelect, ListShell, SearchBox, StatusTabs, initialsOf, type Tab } from "@/components/admin/list-kit";
@@ -61,6 +62,7 @@ function Clients() {
         subtitle="Everyone with an account — open a customer to see their services, invoices, tickets and notes."
         actions={<>
           {(verify.data?.notSentToday ?? 0) > 0 && <Button variant="outline" icon="mark_email_unread" loading={allBusy} onClick={emailAll} title={`${verify.data!.unverified.toLocaleString("en-IN")} active customers haven't verified their email`}>Verify reminder to all ({verify.data!.notSentToday.toLocaleString("en-IN")})</Button>}
+          <GstSyncAll onDone={reload} />
           <Button icon="person_add" onClick={() => setAdding(true)}>Add customer</Button>
         </>}
         stats={
