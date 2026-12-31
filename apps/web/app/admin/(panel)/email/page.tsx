@@ -122,7 +122,7 @@ function Setup({ onCheck }: { onCheck: () => void }) {
               </Field>
             </div>
             <Field label="Username"><Input value={c.user} onChange={(e) => set("user", e.target.value)} autoComplete="off" placeholder="billing@crapplet.co.in" /></Field>
-            <Field label="Password / API key" hint={c.pass ? "Leave as is to keep the saved password" : undefined}><Input type="password" autoComplete="new-password" value={c.pass} onChange={(e) => set("pass", e.target.value)} autoComplete="new-password" /></Field>
+            <Field label="Password / API key" hint={c.pass ? "Leave as is to keep the saved password" : undefined}><Input type="password" value={c.pass} onChange={(e) => set("pass", e.target.value)} autoComplete="new-password" /></Field>
           </div>
         </Card>
 
