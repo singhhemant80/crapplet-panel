@@ -94,11 +94,11 @@ function Setup({ c, onSaved }: { c: any; onSaved: () => void }) {
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Phone number ID" hint="Meta → WhatsApp → API Setup"><Input value={f.meta.phoneNumberId} onChange={(e) => set("meta.phoneNumberId", e.target.value.trim())} placeholder="123456789012345" /></Field>
                 <Field label="Graph API version"><Input value={f.meta.apiVersion} onChange={(e) => set("meta.apiVersion", e.target.value.trim())} placeholder="v21.0" /></Field>
-                <Field label="Permanent access token" className="sm:col-span-2" hint={c.hasToken ? "A token is saved — leave empty to keep it" : "System user token with whatsapp_business_messaging permission"}><Input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder={c.hasToken ? "••••••••••••" : "EAAG…"} /></Field>
+                <Field label="Permanent access token" className="sm:col-span-2" hint={c.hasToken ? "A token is saved — leave empty to keep it" : "System user token with whatsapp_business_messaging permission"}><Input type="password" autoComplete="new-password" value={token} onChange={(e) => setToken(e.target.value)} placeholder={c.hasToken ? "••••••••••••" : "EAAG…"} /></Field>
               </div>
             ) : f.provider === "aisensy" ? (
               <div className="space-y-3">
-                <Field label="AiSensy API key" hint={c.hasToken ? "A key is saved — leave empty to keep it" : "AiSensy → Manage → API key (needs a paid AiSensy plan)"}><Input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder={c.hasToken ? "••••••••••••" : ""} /></Field>
+                <Field label="AiSensy API key" hint={c.hasToken ? "A key is saved — leave empty to keep it" : "AiSensy → Manage → API key (needs a paid AiSensy plan)"}><Input type="password" autoComplete="new-password" value={token} onChange={(e) => setToken(e.target.value)} placeholder={c.hasToken ? "••••••••••••" : ""} /></Field>
                 <p className="rounded-xl bg-sky-50 p-3 text-xs leading-relaxed text-sky-900 ring-1 ring-sky-200">In AiSensy, create one <b>API campaign</b> for each approved template (Campaigns → Launch → API Campaign) and set it <b>Live</b>. Name each campaign the same as its template — the notifications below already use those names and the variables in order.</p>
               </div>
             ) : (
@@ -107,7 +107,7 @@ function Setup({ c, onSaved }: { c: any; onSaved: () => void }) {
                 <Field label="URL" hint="Use {{phone}}, {{message}}, {{token}} where the gateway expects them"><Input value={f.http.url} onChange={(e) => set("http.url", e.target.value)} placeholder="https://api.gateway.com/v1/send" /></Field>
                 <Field label="Headers (JSON)" className="sm:col-span-2"><Textarea rows={3} className="font-mono text-xs" value={f.http.headers} onChange={(e) => set("http.headers", e.target.value)} /></Field>
                 {f.http.method === "POST" && <Field label="Body" className="sm:col-span-2" hint="JSON or form text — values are escaped automatically"><Textarea rows={4} className="font-mono text-xs" value={f.http.body} onChange={(e) => set("http.body", e.target.value)} /></Field>}
-                <Field label="API key / token" className="sm:col-span-2" hint={c.hasToken ? "A key is saved — leave empty to keep it" : "Inserted where you put {{token}}"}><Input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder={c.hasToken ? "••••••••••••" : ""} /></Field>
+                <Field label="API key / token" className="sm:col-span-2" hint={c.hasToken ? "A key is saved — leave empty to keep it" : "Inserted where you put {{token}}"}><Input type="password" autoComplete="new-password" value={token} onChange={(e) => setToken(e.target.value)} placeholder={c.hasToken ? "••••••••••••" : ""} /></Field>
                 <Field label="Success text (optional)" className="sm:col-span-2" hint='Only count as sent when the response contains this, e.g. "success":true'><Input value={f.http.successMatch} onChange={(e) => set("http.successMatch", e.target.value)} /></Field>
               </div>
             )}

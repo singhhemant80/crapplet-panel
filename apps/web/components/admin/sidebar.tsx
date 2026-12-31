@@ -272,6 +272,7 @@ export function Sidebar({ rail, onToggleRail, mobile }: { rail: boolean; onToggl
               if (e.key === "Escape") setQ("");
               if (e.key === "Enter" && results[0]) router.push(results[0].href);
             }}
+            autoComplete="off"
             placeholder="Find in menu…"
             className="min-w-0 flex-1 bg-transparent text-[13px] font-semibold text-ink outline-none placeholder:font-medium placeholder:text-slate-400"
           />
