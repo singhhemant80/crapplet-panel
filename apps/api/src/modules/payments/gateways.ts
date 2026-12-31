@@ -173,6 +173,10 @@ const stripe: Gateway = {
       "line_items[0][price_data][product_data][name]": label,
       "metadata[intentId]": intent.id,
       "payment_intent_data[metadata][intentId]": intent.id,
+      // Indian Stripe accounts: export (international card) payments need a description and the
+      // customer's name + address, or Stripe refuses them
+      "payment_intent_data[description]": label.slice(0, 500),
+      billing_address_collection: "required",
     });
     const s = await httpJson<{ id: string; url: string }>("https://api.stripe.com/v1/checkout/sessions", {
       method: "POST",

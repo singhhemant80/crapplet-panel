@@ -44,6 +44,9 @@ paymentsRouter.post(
       // the customer gets a plain message; the gateway's own answer goes to the log for staff
       if (isGatewayFailure(e)) {
         console.error(`[payments] ${body.gateway} start failed for invoice ${body.invoiceId}:`, (e as Error).message);
+        // staff see the gateway's own answer on Admin → Payment gateways
+        const { noteGatewayError } = await import("../admin/gateway-health");
+        await noteGatewayError(body.gateway, (e as Error).message, body.invoiceId).catch(() => undefined);
         throw new HttpError(502, "We couldn't start this payment with the gateway right now. Please try again in a minute, or choose another payment method.", (e as HttpError).code);
       }
       throw e;

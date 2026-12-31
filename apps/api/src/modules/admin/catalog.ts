@@ -288,6 +288,8 @@ adminCatalog.get(
   requireStaff("payments.manage"),
   ah(async (_req, res) => {
     const rows = await prisma.paymentGateway.findMany({ orderBy: { sortOrder: "asc" } });
+    const { gatewayErrors } = await import("./gateway-health");
+    const errs = await gatewayErrors();
     res.json({
       gateways: Object.keys(GATEWAYS).map((code) => {
         const r = rows.find((x) => x.code === code);
@@ -305,6 +307,7 @@ adminCatalog.get(
           configured: Object.fromEntries(GATEWAY_FIELDS[code].secret.map((f) => [f, secrets[f] ? `••••${String(secrets[f]).slice(-4)}` : ""])),
           publicConfig: r?.publicConfig ?? {},
           webhookUrl: `/api/webhooks/${code}`,
+          lastError: errs[code] ?? null,
         };
       }),
     });
@@ -334,8 +337,22 @@ adminCatalog.put(
       publicConfig: (b.publicConfig ?? existing?.publicConfig ?? {}) as Prisma.InputJsonValue,
     };
     await prisma.paymentGateway.upsert({ where: { code }, update: data, create: { code, ...data } });
+    // new keys → the old error may no longer apply
+    if (Object.keys(b.secrets ?? {}).length) await (await import("./gateway-health")).clearGatewayError(code).catch(() => undefined);
     await audit({ actorId: req.user!.id, action: "gateway.updated", entity: "gateway", entityId: code, details: { enabled: data.enabled, testMode: data.testMode, fieldsChanged: Object.keys(b.secrets ?? {}) } });
     res.json({ ok: true });
+  }),
+);
+
+adminCatalog.post(
+  "/gateways/:code/test",
+  requireStaff("payments.manage"),
+  ah(async (req, res) => {
+    if (!GATEWAYS[req.params.code]) throw notFound();
+    const { testGateway, clearGatewayError } = await import("./gateway-health");
+    const r = await testGateway(req.params.code);
+    if (r.ok) await clearGatewayError(req.params.code);
+    res.json(r);
   }),
 );
 

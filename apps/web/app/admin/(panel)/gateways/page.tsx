@@ -33,6 +33,11 @@ function GatewayCard({ g, onSaved }: { g: any; onSaved: () => void }) {
     <Card title={<span className="flex items-center gap-2">{g.code.toUpperCase()} {v.enabled ? <Badge status="ACTIVE">enabled</Badge> : <Badge>disabled</Badge>}{g.offline && <Badge>manual verification</Badge>}</span>}>
       <div className="space-y-3">
         {HINTS[g.code] && <p className="text-xs text-mute">{HINTS[g.code]}</p>}
+        {g.lastError && (
+          <Alert tone="error">
+            <b>Last payment attempt failed</b> ({new Date(g.lastError.at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}): <span className="break-words">{g.lastError.message}</span>
+          </Alert>
+        )}
         <Field label="Display name"><Input value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} /></Field>
         {g.fields.secret.map((f: string) => (
           <Field key={f} label={FIELD_LABELS[f] ?? f}><Input type={/secret|salt|key$/i.test(f) && f !== "keyId" && f !== "key" ? "password" : "text"} value={v.secrets[f] ?? ""} onChange={(e) => setV({ ...v, secrets: { ...v.secrets, [f]: e.target.value } })} placeholder={g.configured[f] ? "unchanged" : ""} /></Field>
@@ -51,7 +56,10 @@ function GatewayCard({ g, onSaved }: { g: any; onSaved: () => void }) {
         </Field>
         {!g.offline && <Alert>Webhook URL: <span className="font-mono text-xs">{origin}{g.webhookUrl}</span> <Copy text={`${origin}${g.webhookUrl}`} /></Alert>}
         <div className="flex flex-wrap gap-5"><Toggle checked={v.enabled} onChange={(x) => setV({ ...v, enabled: x })} label="Enabled" />{!g.offline && <Toggle checked={v.testMode} onChange={(x) => setV({ ...v, testMode: x })} label="Test / sandbox mode" />}</div>
+        <div className="flex flex-wrap gap-2">
+        {g.code === "stripe" && <Button variant="outline" icon="lan" onClick={() => api(`/admin/gateways/${g.code}/test`, { body: {} }).then((r: any) => { (r.ok ? toast.success : toast.error)(r.message); if (r.ok) onSaved(); }).catch((e) => toast.error(e.message))}>Test connection</Button>}
         <Button icon="save" onClick={() => (curs.length ? api(`/admin/gateways/${g.code}`, { method: "PUT", body: v }) : Promise.reject(new Error("Pick at least one currency"))).then(() => { toast.success("Gateway saved"); onSaved(); }).catch((e) => toast.error(e.message))}>Save</Button>
+        </div>
       </div>
     </Card>
   );
