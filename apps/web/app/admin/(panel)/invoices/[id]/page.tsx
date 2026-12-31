@@ -1,4 +1,5 @@
 "use client";
+import { ChannelPicker, SendChannelModal, sentSummary, type Channel } from "@/components/admin/send-channel";
 import { InvoiceSheet } from "@/components/invoice-sheet";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -18,6 +19,7 @@ export default function AdminInvoice() {
   const [edit, setEdit] = useState(false);
   const [split, setSplit] = useState(false);
   const [mail, setMail] = useState(false);
+  const [remind, setRemind] = useState(false);
   const [undo, setUndo] = useState<"PAID" | "UNPAID" | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [txEdit, setTxEdit] = useState<any>(null);
@@ -33,7 +35,7 @@ export default function AdminInvoice() {
     ...(editable ? ([["Apply account credit", "account_balance_wallet", () => run(`/admin/invoices/${id}/apply-credit`, {}, "Credit applied")]] as any) : []),
     ["Duplicate as draft", "content_copy", () => run(`/admin/invoices/${id}/duplicate`, {}, "Copy created as a draft", (r) => router.push(`/admin/invoices/${r.id}`))],
     ...(movable && i.items.length > 1 ? ([["Split into two invoices", "call_split", () => setSplit(true)]] as any) : []),
-    ...(i.status === "UNPAID" || i.status === "PAID" ? ([["Email the customer…", "forward_to_inbox", () => setMail(true)]] as any) : []),
+    ...(i.status === "UNPAID" || i.status === "PAID" ? ([["Send to the customer…", "forward_to_inbox", () => setMail(true)]] as any) : []),
     ...(i.status === "UNPAID" && movable ? ([["Move back to draft", "edit_note", () => run(`/admin/invoices/${id}/status`, { status: "DRAFT" }, "Moved to draft — hidden from the customer")]] as any) : []),
     ...(i.status === "REFUNDED" ? ([["Mark as paid (undo the refund)…", "task_alt", () => setUndo("PAID")], ["Mark as unpaid (customer pays again)…", "replay", () => setUndo("UNPAID")]] as any) : []),
     ...(i.status === "CANCELLED" && !i.number && !i.transactions.length ? ([["Reopen as unpaid", "replay", () => run(`/admin/invoices/${id}/status`, { status: "UNPAID", sendEmail: false }, "Reopened")]] as any) : []),
@@ -64,8 +66,7 @@ export default function AdminInvoice() {
           </>}
           {i.status === "UNPAID" && <>
             <Button size="sm" icon="add_card" onClick={() => setPay(true)}>Record payment</Button>
-            <Button size="sm" variant="outline" icon="mail" onClick={() => api(`/admin/invoices/${id}/remind`, { body: {} }).then(() => toast.success("Reminder sent"))}>Send reminder</Button>
-            <Button size="sm" variant="outline" icon="chat" onClick={() => api(`/admin/invoices/${id}/whatsapp`, { body: {} }).then(() => toast.success("WhatsApp reminder queued")).catch((e) => toast.error(e.message))}>WhatsApp reminder</Button>
+            <Button size="sm" variant="outline" icon="notifications" onClick={() => setRemind(true)}>Send reminder</Button>
             <Button size="sm" variant="danger" onClick={() => confirm("Cancel invoice? Pending order services and IP holds will be released.") && api(`/admin/invoices/${id}/cancel`, { body: {} }).then(() => { toast.success("Cancelled"); reload(); }).catch((e) => toast.error(e.message))}>Cancel</Button>
           </>}
           {i.status === "PAID" && i.amountPaid > 0 && <Button size="sm" variant="danger" icon="currency_exchange" onClick={() => setRefund(true)}>Refund</Button>}
@@ -106,6 +107,7 @@ export default function AdminInvoice() {
       {undo && <UndoRefundModal inv={i} to={undo} onClose={() => setUndo(null)} onDone={() => { setUndo(null); reload(); }} />}
       {split && <SplitModal inv={i} onClose={() => setSplit(false)} onDone={(nid) => { setSplit(false); toast.success("Split — opening the new invoice"); router.push(`/admin/invoices/${nid}`); }} />}
       <EmailModal open={mail} onClose={() => setMail(false)} id={id} status={i.status} />
+      <SendChannelModal open={remind} title="Send reminder" text={new Date(i.dueDate) < new Date() ? "This invoice is past due: the customer gets the overdue notice." : "The customer gets a payment reminder with a pay link."} onClose={() => setRemind(false)} onSend={(c) => sendInvoice(id, new Date(i.dueDate) < new Date() ? "overdue" : "reminder", c).then(() => { setRemind(false); reload(); }).catch((e) => { toast.error(e.message); })} />
       <CreditNoteModal open={cn} onClose={() => setCn(false)} id={id} max={i.total} currency={i.currency} onDone={reload} />
     </>
   );
@@ -333,10 +335,16 @@ const TEMPLATES = [
   ["overdue", "Overdue notice", "The invoice is past due"],
   ["paid", "Payment confirmation", "Receipt for a paid invoice"],
 ] as const;
+/** Send one message for this invoice and say where it went. */
+async function sendInvoice(id: string, template: string, channel: Channel) {
+  const r = await api(`/admin/invoices/${id}/email`, { body: { template, channel } });
+  toast.success(sentSummary({ email: +r.email, whatsapp: +r.whatsapp, whatsappSkipped: r.whatsappSkipped ? { [r.whatsappSkipped]: 1 } : {} }));
+}
 function EmailModal({ open, onClose, id, status }: { open: boolean; onClose: () => void; id: string; status: string }) {
   const [t, setT] = useState<string>(status === "PAID" ? "paid" : "created");
+  const [channel, setChannel] = useState<Channel>("whatsapp");
   return (
-    <Modal open={open} onClose={onClose} title="Email the customer">
+    <Modal open={open} onClose={onClose} title="Send to the customer">
       <div className="space-y-2">
         {TEMPLATES.map(([k, title, text]) => (
           <label key={k} className={cx("flex cursor-pointer items-start gap-3 rounded-xl border p-3", t === k ? "border-primary bg-primary-tint" : "border-line")}>
@@ -345,7 +353,8 @@ function EmailModal({ open, onClose, id, status }: { open: boolean; onClose: () 
           </label>
         ))}
       </div>
-      <div className="mt-4 flex justify-end"><Button icon="send" onClick={() => api(`/admin/invoices/${id}/email`, { body: { template: t } }).then(() => { toast.success("Email queued"); onClose(); }).catch((e) => toast.error(e.message))}>Send email</Button></div>
+      <div className="mt-4"><ChannelPicker value={channel} onChange={setChannel} /></div>
+      <div className="mt-4 flex justify-end"><Button icon="send" onClick={() => sendInvoice(id, t, channel).then(onClose).catch((e) => toast.error(e.message))}>Send</Button></div>
     </Modal>
   );
 }

@@ -163,6 +163,52 @@ test("bulk: mark paid, then a second mark-paid is reported per invoice", async (
   assert.equal(again.json.results[0].ok, false);
 });
 
+test("reminders: staff pick WhatsApp, email or both; opt-out and missing number are reported", async () => {
+  const { saveWhatsappConfig } = await import("../src/modules/whatsapp/service");
+  const { emailQueue } = await import("../src/jobs/queues");
+  const saved = (await prisma.setting.findUnique({ where: { key: "whatsapp" } }))?.value ?? null;
+  const wa = () => prisma.whatsappMessage.count({ where: { userId: ids.user } });
+  const mails = async () => (await emailQueue().getJobs(["waiting", "delayed", "active", "prioritized", "paused"])).filter((j) => j?.data.userId === ids.user && /^invoice\./.test(j.data.template)).length;
+  const remind = (id: string, channel?: string) => staff.req("POST", "/admin/invoices/bulk", { ids: [id], action: "remind", channel });
+  try {
+    // the automatic version is off: a reminder staff send by hand still goes
+    await saveWhatsappConfig({ enabled: true, provider: "aisensy", token: "k", events: { "invoice.reminder": { enabled: false, text: "Due {{total}}", campaign: "invoice_reminder", metaParams: "name, total" } } } as never);
+    const id = await newInvoice([{ description: "Remind me", unitPrice: 50000 }]);
+    let [w, m] = [await wa(), await mails()];
+
+    const none = await remind(id, "whatsapp");
+    assert.equal(none.json.ok, 0);
+    assert.match(none.json.failed[0].error, /No valid mobile number/);
+    assert.deepEqual([await wa(), await mails()], [w, m], "nothing went out");
+
+    await prisma.user.update({ where: { id: ids.user }, data: { phone: "9876543210" } });
+    const only = await remind(id, "whatsapp");
+    assert.deepEqual([only.json.sent.whatsapp, only.json.sent.email], [1, 0], JSON.stringify(only.json));
+    assert.deepEqual([await wa(), await mails()], [++w, m], "WhatsApp only");
+    const msg = await prisma.whatsappMessage.findFirstOrThrow({ where: { userId: ids.user }, orderBy: { createdAt: "desc" } });
+    assert.equal(msg.event, "invoice.reminder");
+    assert.match(msg.body, /500\.00/);
+
+    await remind(id, "email");
+    assert.deepEqual([await wa(), await mails()], [w, ++m], "email only");
+    const both = await remind(id, "both");
+    assert.deepEqual([both.json.sent.whatsapp, both.json.sent.email], [1, 1]);
+    assert.deepEqual([await wa(), await mails()], [++w, ++m], "one of each, not two WhatsApps");
+
+    await prisma.clientProfile.update({ where: { userId: ids.user }, data: { whatsappNotifications: false } });
+    const opted = await remind(id, "both");
+    assert.deepEqual(opted.json.sent, { email: 1, whatsapp: 0, whatsappSkipped: { "Customer switched WhatsApp off": 1 } });
+    assert.equal(await wa(), w);
+    assert.equal((await staff.req("POST", `/admin/invoices/${id}/email`, { template: "reminder", channel: "whatsapp" })).status, 409);
+    assert.equal((await remind(id, "sms")).status, 400);
+  } finally {
+    await prisma.clientProfile.update({ where: { userId: ids.user }, data: { whatsappNotifications: true } });
+    await prisma.whatsappMessage.deleteMany({ where: { userId: ids.user } });
+    if (saved) await prisma.setting.update({ where: { key: "whatsapp" }, data: { value: saved as never } });
+    else await prisma.setting.deleteMany({ where: { key: "whatsapp" } });
+  }
+});
+
 test("billable items: invoice now, ride on the next renewal, and recur", async () => {
   // NOW → its own invoice
   const now = await staff.req("POST", "/admin/billable-items", { userId: ids.user, description: "Data recovery", amount: 99900, taxable: false, invoiceAction: "NOW" });

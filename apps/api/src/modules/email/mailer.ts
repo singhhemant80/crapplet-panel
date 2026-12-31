@@ -311,10 +311,10 @@ export async function sendRaw(c: MailConfig, to: string, subject: string, bodyHt
 }
 
 /** Queue an email; falls back to direct send if Redis is unavailable. */
-export async function queueEmail(template: string, to: string, vars: Record<string, unknown>, userId?: string, attachments?: EmailJob["attachments"]) {
+export async function queueEmail(template: string, to: string, vars: Record<string, unknown>, userId?: string, attachments?: EmailJob["attachments"], opts: { whatsapp?: boolean } = {}) {
   const job: EmailJob = { template, to, vars: sealVars(vars), userId, attachments };
   // the WhatsApp version of client notifications (when switched on for this event)
-  if (userId) await import("../whatsapp/service").then((m) => m.notifyWhatsapp(template, userId, vars)).catch(() => undefined);
+  if (userId && opts.whatsapp !== false) await import("../whatsapp/service").then((m) => m.notifyWhatsapp(template, userId, vars)).catch(() => undefined);
   try {
     // nobody is consuming the queue (worker stopped) → don't let the email sit there; send it now
     const { emailWorkers } = await import("./health");

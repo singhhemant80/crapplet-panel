@@ -184,6 +184,28 @@ export async function notifyWhatsapp(event: string, userId: string | undefined, 
   }
 }
 
+/**
+ * Staff chose to send this notification on WhatsApp now. Same message as the automatic one, but it goes out
+ * even when the automatic version is switched off. The customer's own opt-out always wins.
+ * Returns why it wasn't sent, or null when it's queued.
+ */
+export async function sendWhatsappNow(event: string, userId: string, vars: Record<string, unknown>, actorId: string): Promise<string | null> {
+  const cfg = await getWhatsappConfig();
+  if (!cfg.enabled) return "WhatsApp is switched off (Admin → WhatsApp)";
+  const ev = cfg.events[event];
+  if (!ev) return "No WhatsApp message for this";
+  if (cfg.provider === "aisensy" && !ev.campaign?.trim()) return "No AiSensy campaign for this message";
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { phone: true, type: true, profile: { select: { whatsappNotifications: true } } } });
+  if (!user || user.type !== "CLIENT") return "Not a customer";
+  if (user.profile?.whatsappNotifications === false) return "Customer switched WhatsApp off";
+  const to = normalizePhone(user.phone, cfg.defaultCountryCode);
+  if (!to) return "No valid mobile number";
+  const v = await messageVars(vars);
+  const msg = await prisma.whatsappMessage.create({ data: { userId, to, event, body: render(ev.text, v), sentById: actorId, vars: JSON.parse(JSON.stringify(v)) } });
+  await whatsappQueue().add(event, { messageId: msg.id, vars: v }, { attempts: 3, backoff: { type: "exponential", delay: 60_000 } });
+  return null;
+}
+
 /** A message typed by staff (client page, invoice page). */
 export async function sendManualWhatsapp(args: { userId: string; text: string; actorId: string; event?: string; vars?: Record<string, unknown> }) {
   const cfg = await getWhatsappConfig();

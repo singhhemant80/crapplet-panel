@@ -10,6 +10,8 @@ import { ah, badRequest, conflict, notFound, parse } from "../../lib/http";
 import { audit } from "../../lib/audit";
 import { requireStaff } from "../../middleware/auth";
 import { queueEmail } from "../email/mailer";
+import { sendWhatsappNow } from "../whatsapp/service";
+import { formatMoney } from "../../lib/money";
 import { adjustCredit, applyCreditToInvoice, applyPayment, assignTaxNumber, cancelInvoice, createInvoice, invoiceEmailVars, invoiceLabel, recomputeInvoiceTx } from "../billing/invoices";
 
 export const adminInvoices = Router();
@@ -337,26 +339,35 @@ adminInvoices.delete(
   }),
 );
 
-// ───── email ─────
+// ───── email / WhatsApp ─────
+/** where staff want it sent; "both" is what the buttons always did */
+const channelSchema = z.enum(["email", "whatsapp", "both"]).default("both");
+type Channel = z.output<typeof channelSchema>;
 const TEMPLATES = { created: "invoice.created", reminder: "invoice.reminder", overdue: "invoice.overdue", paid: "invoice.paid" } as const;
-async function emailInvoice(id: string, kind: keyof typeof TEMPLATES) {
+async function sendInvoice(id: string, kind: keyof typeof TEMPLATES, channel: Channel, actorId: string) {
   const inv = await prisma.invoice.findUnique({ where: { id }, include: { user: true } });
   if (!inv) throw notFound("Invoice not found");
   if (inv.status === "DRAFT") throw conflict("Issue the draft before emailing it");
   if (inv.user.ownerResellerId) throw conflict("Reseller's customer — not emailed by us");
   if (kind === "paid" ? inv.status !== "PAID" : inv.status !== "UNPAID") throw conflict(kind === "paid" ? "The invoice isn't paid" : "The invoice isn't unpaid");
-  await queueEmail(TEMPLATES[kind], inv.user.email, invoiceEmailVars(inv, inv.user.firstName), inv.userId);
+  const vars = invoiceEmailVars(inv, inv.user.firstName);
+  // reminders ask for what is still owed, not the full total of a part-paid invoice
+  const waVars = kind === "paid" ? vars : { ...vars, total: formatMoney(inv.total - inv.amountPaid, inv.currency) };
+  const whatsappSkipped = channel === "email" ? null : await sendWhatsappNow(TEMPLATES[kind], inv.userId, waVars, actorId);
+  // WhatsApp only: nothing went out, so say why. Both: the email still goes.
+  if (channel === "whatsapp" && whatsappSkipped) throw conflict(whatsappSkipped);
+  if (channel !== "whatsapp") await queueEmail(TEMPLATES[kind], inv.user.email, vars, inv.userId, undefined, { whatsapp: false });
   if (kind === "reminder" || kind === "overdue") await prisma.invoice.update({ where: { id }, data: { remindersSent: { increment: 1 }, lastReminderAt: new Date() } });
-  return inv;
+  return { inv, email: channel !== "whatsapp", whatsapp: channel !== "email" && !whatsappSkipped, whatsappSkipped };
 }
 adminInvoices.post(
   "/invoices/:id/email",
   requireStaff("billing.manage"),
   ah(async (req, res) => {
-    const b = parse(z.object({ template: z.enum(["created", "reminder", "overdue", "paid"]) }), req.body);
-    const inv = await emailInvoice(req.params.id, b.template);
-    await audit({ actorId: req.user!.id, userId: inv.userId, action: "invoice.emailed", entity: "invoice", entityId: inv.id, details: { template: b.template } });
-    res.json({ ok: true });
+    const b = parse(z.object({ template: z.enum(["created", "reminder", "overdue", "paid"]), channel: channelSchema }), req.body);
+    const { inv, ...sent } = await sendInvoice(req.params.id, b.template, b.channel, req.user!.id);
+    await audit({ actorId: req.user!.id, userId: inv.userId, action: "invoice.emailed", entity: "invoice", entityId: inv.id, details: { template: b.template, channel: b.channel, whatsappSkipped: sent.whatsappSkipped ?? undefined } });
+    res.json({ ok: true, ...sent });
   }),
 );
 
@@ -365,8 +376,15 @@ adminInvoices.post(
   "/invoices/bulk",
   requireStaff("billing.manage"),
   ah(async (req, res) => {
-    const b = parse(z.object({ ids: z.array(z.string()).min(1).max(200), action: z.enum(["mark_paid", "cancel", "remind", "send", "apply_credit", "delete", "issue"]), reference: z.string().trim().max(80).optional() }), req.body);
+    const b = parse(z.object({ ids: z.array(z.string()).min(1).max(200), action: z.enum(["mark_paid", "cancel", "remind", "send", "apply_credit", "delete", "issue"]), reference: z.string().trim().max(80).optional(), channel: channelSchema }), req.body);
     const results: { id: string; ok: boolean; error?: string }[] = [];
+    const sent = { email: 0, whatsapp: 0, whatsappSkipped: {} as Record<string, number> };
+    const send = async (id: string, kind: keyof typeof TEMPLATES) => {
+      const r = await sendInvoice(id, kind, b.channel, req.user!.id);
+      if (r.email) sent.email++;
+      if (r.whatsapp) sent.whatsapp++;
+      if (r.whatsappSkipped) sent.whatsappSkipped[r.whatsappSkipped] = (sent.whatsappSkipped[r.whatsappSkipped] ?? 0) + 1;
+    };
     for (const id of b.ids) {
       try {
         const inv = await prisma.invoice.findUnique({ where: { id } });
@@ -382,8 +400,8 @@ adminInvoices.post(
         } else if (b.action === "cancel") {
           if (!EDITABLE.includes(inv.status)) throw conflict("Not unpaid");
           await cancelInvoice(id, "Cancelled by staff");
-        } else if (b.action === "remind") await emailInvoice(id, inv.dueDate < new Date() ? "overdue" : "reminder");
-        else if (b.action === "send") await emailInvoice(id, inv.status === "PAID" ? "paid" : "created");
+        } else if (b.action === "remind") await send(id, inv.dueDate < new Date() ? "overdue" : "reminder");
+        else if (b.action === "send") await send(id, inv.status === "PAID" ? "paid" : "created");
         else if (b.action === "apply_credit") {
           if (inv.status !== "UNPAID") throw conflict("Not unpaid");
           await applyCreditToInvoice(inv.userId, id);
@@ -396,8 +414,8 @@ adminInvoices.post(
         results.push({ id, ok: false, error: (e as Error).message });
       }
     }
-    await audit({ actorId: req.user!.id, action: `invoice.bulk_${b.action}`, entity: "invoice", entityId: "*", details: { ids: b.ids, ok: results.filter((r) => r.ok).length, failed: results.filter((r) => !r.ok) } });
-    res.json({ ok: results.filter((r) => r.ok).length, failed: results.filter((r) => !r.ok), results });
+    await audit({ actorId: req.user!.id, action: `invoice.bulk_${b.action}`, entity: "invoice", entityId: "*", details: { ids: b.ids, ok: results.filter((r) => r.ok).length, failed: results.filter((r) => !r.ok), ...(b.action === "remind" || b.action === "send" ? { channel: b.channel, ...sent } : {}) } });
+    res.json({ ok: results.filter((r) => r.ok).length, failed: results.filter((r) => !r.ok), sent, results });
   }),
 );
 

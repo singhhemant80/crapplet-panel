@@ -5,12 +5,13 @@ import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { api, date, invNo, money } from "@/lib/api";
 import { Badge, Button, Card, Field, Input, Loading, Modal, PageHeader, Pager, Select, Table, Td, Textarea, Toggle, cx, toast, useApi } from "@/components/ui";
+import { SendChannelModal, sentSummary, type Channel } from "@/components/admin/send-channel";
 import { DateRangeFilter, rangeQs, type Range } from "@/components/admin/date-range";
 import { ClientPicker, CurrencySelect, LineEditor, newLine, linesToApi, type Line } from "@/components/admin/billing-kit";
 
 const BULK: [string, string, string, boolean?][] = [
   ["mark_paid", "Mark paid", "price_check", true],
-  ["send", "Send invoice email", "send"],
+  ["send", "Send invoice", "send"],
   ["remind", "Send reminder", "notifications"],
   ["apply_credit", "Apply credit", "account_balance_wallet"],
   ["issue", "Issue drafts", "task_alt"],
@@ -28,6 +29,7 @@ function Invoices() {
   const [sel, setSel] = useState<string[]>([]);
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [sending, setSending] = useState<"send" | "remind" | null>(null);
   const router = useRouter();
   const [range, setRange] = useState<Range>({ from: "", to: "" });
   const [dateField, setDateField] = useState("issued");
@@ -57,9 +59,10 @@ function Invoices() {
       {sel.length > 0 && (
         <div className="sticky top-2 z-20 mb-3 flex flex-wrap items-center gap-2 rounded-2xl border border-primary/30 bg-white/95 px-4 py-2.5 shadow-lg backdrop-blur">
           <b className="mr-1 text-sm">{sel.length} selected</b>
-          {BULK.map(([k, label, icon, danger]) => <Button key={k} size="sm" variant={danger ? "outline" : "secondary"} icon={icon} disabled={busy} onClick={() => bulk(k, label, danger)}>{label}</Button>)}
+          {BULK.map(([k, label, icon, danger]) => <Button key={k} size="sm" variant={danger ? "outline" : "secondary"} icon={icon} disabled={busy} onClick={() => (k === "send" || k === "remind" ? setSending(k) : bulk(k, label, danger))}>{label}</Button>)}
           {sel.length > 1 && <Button size="sm" variant="secondary" icon="merge" disabled={busy} onClick={merge}>Merge</Button>}
-          <button className="ml-auto text-xs font-bold text-mute hover:text-ink" onClick={() => setSel([])}>Clear</button>
+          {data && data.total > sel.length && data.total <= 200 && <button className="ml-auto text-xs font-bold text-primary-dark hover:underline disabled:opacity-50" disabled={busy} onClick={selectAll}>Select all {data.total}</button>}
+          <button className={cx("text-xs font-bold text-mute hover:text-ink", !(data && data.total > sel.length && data.total <= 200) && "ml-auto")} onClick={() => setSel([])}>Clear</button>
         </div>
       )}
       <Card pad={false}>
@@ -84,11 +87,32 @@ function Invoices() {
           </>
         )}
       </Card>
+      {sending && (
+        <SendChannelModal
+          open
+          title={sending === "remind" ? `Send reminder for ${sel.length} invoice${sel.length === 1 ? "" : "s"}` : `Send ${sel.length} invoice${sel.length === 1 ? "" : "s"}`}
+          text={sending === "remind" ? "Overdue invoices get the overdue notice, the rest get a payment reminder. A customer with several invoices gets one message for each." : "Unpaid invoices go with a pay link, paid ones as a payment confirmation."}
+          onClose={() => setSending(null)}
+          onSend={(c) => bulk(sending, sending === "remind" ? "Send reminder" : "Send invoice", false, c).then(() => setSending(null))}
+        />
+      )}
       {creating && <NewInvoice onClose={() => setCreating(false)} onDone={(id) => router.push(`/admin/invoices/${id}`)} />}
     </>
   );
 
-  async function bulk(action: string, label: string, danger?: boolean) {
+  /** every invoice matching the filters, not only this page (max 200, the bulk limit) */
+  async function selectAll() {
+    setBusy(true);
+    try {
+      const ids: string[] = [];
+      for (let p = 1; p <= Math.ceil(data.total / data.pageSize); p++) ids.push(...(await api(`/admin/invoices?${qs.replace(/^page=\d+/, `page=${p}`)}`)).invoices.map((i: any) => i.id));
+      setSel([...new Set(ids)]);
+    } catch (e: any) {
+      toast.error(e.message);
+    }
+    setBusy(false);
+  }
+  async function bulk(action: string, label: string, danger?: boolean, channel?: Channel) {
     let reference: string | undefined;
     if (action === "mark_paid") {
       const r = prompt(`Mark ${sel.length} invoice(s) paid in full.\nPayment reference (bank UTR / note):`, "");
@@ -97,9 +121,10 @@ function Invoices() {
     } else if (danger && !confirm(`${label} ${sel.length} invoice(s)?`)) return;
     setBusy(true);
     try {
-      const r = await api("/admin/invoices/bulk", { body: { ids: sel, action, reference } });
+      const r = await api("/admin/invoices/bulk", { body: { ids: sel, action, reference, channel } });
       if (r.failed?.length) toast.error(`${r.ok} done, ${r.failed.length} skipped: ${r.failed[0].error}`);
-      else toast.success(`${label}: ${r.ok} done`);
+      else if (!channel) toast.success(`${label}: ${r.ok} done`);
+      if (channel && r.ok) toast.success(sentSummary(r.sent));
       setSel([]);
       reload();
     } catch (e: any) {
