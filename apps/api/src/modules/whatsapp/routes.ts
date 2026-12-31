@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { prisma, Prisma } from "../../db";
-import { ah, badRequest, notFound, parse } from "../../lib/http";
+import { HttpError, ah, badRequest, notFound, parse } from "../../lib/http";
 import { audit } from "../../lib/audit";
 import { requireAuth, requireStaff } from "../../middleware/auth";
 import { formatMoney } from "../../lib/money";
@@ -14,8 +14,9 @@ export const adminWhatsapp = Router();
 export const clientWhatsapp = Router();
 
 const httpErr = (e: unknown) => {
+  // HttpError, so staff see the real reason (e.g. "AiSensy: Unauthorized") and not "Internal server error"
   const m = (e as Error).message;
-  return Object.assign(new Error(m), { status: (e as { status?: number }).status ?? 400 });
+  return new HttpError((e as { status?: number }).status ?? 400, m);
 };
 
 adminWhatsapp.get(
