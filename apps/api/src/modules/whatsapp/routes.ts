@@ -93,8 +93,11 @@ adminWhatsapp.post(
     const m = await prisma.whatsappMessage.findUnique({ where: { id: req.params.id } });
     if (!m) throw notFound();
     if (m.status === "SENT") throw badRequest("Already sent");
+    const cfg = await getWhatsappConfig();
+    // a template needs its variables: without them the client would get a message full of dashes
+    if (cfg.provider !== "http" && !m.vars && (m.event === "test" || cfg.events[m.event])) throw badRequest("This message can't be sent again: its details weren't saved. Send it from the client or invoice page instead.");
     await prisma.whatsappMessage.update({ where: { id: m.id }, data: { status: "QUEUED", error: null } });
-    await whatsappQueue().add("retry", { messageId: m.id, vars: {} }, { attempts: 1 });
+    await whatsappQueue().add("retry", { messageId: m.id, vars: (m.vars ?? {}) as Record<string, unknown> }, { attempts: 1 });
     res.json({ ok: true });
   }),
 );

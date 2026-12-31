@@ -1414,6 +1414,7 @@ model WhatsappMessage {
   providerId String?
   error      String?
   sentById   String?
+  vars       Json?    // template variables, so a retry sends the same message (never secrets)
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 

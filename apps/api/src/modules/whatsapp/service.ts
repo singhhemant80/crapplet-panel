@@ -177,7 +177,7 @@ export async function notifyWhatsapp(event: string, userId: string | undefined, 
     if (!to) return;
     const v = await messageVars(vars);
     const body = render(ev.text, v);
-    const msg = await prisma.whatsappMessage.create({ data: { userId, to, event, body } });
+    const msg = await prisma.whatsappMessage.create({ data: { userId, to, event, body, vars: JSON.parse(JSON.stringify(v)) } });
     await whatsappQueue().add(event, { messageId: msg.id, vars: v }, { attempts: 3, backoff: { type: "exponential", delay: 60_000 } });
   } catch (e) {
     console.error("[whatsapp] notify failed", e);
@@ -191,7 +191,10 @@ export async function sendManualWhatsapp(args: { userId: string; text: string; a
   const user = await prisma.user.findUniqueOrThrow({ where: { id: args.userId }, select: { phone: true } });
   const to = normalizePhone(user.phone, cfg.defaultCountryCode);
   if (!to) throw Object.assign(new Error("This client has no valid mobile number"), { status: 400 });
-  const msg = await prisma.whatsappMessage.create({ data: { userId: args.userId, to, event: args.event ?? "manual", body: args.text.trim(), sentById: args.actorId } });
+  // AiSensy's API only sends approved templates: say so instead of quietly skipping the message
+  if (cfg.provider === "aisensy" && !cfg.events[args.event ?? "manual"]?.campaign?.trim())
+    throw Object.assign(new Error("AiSensy can only send approved templates, not typed messages. Reply from the AiSensy inbox instead."), { status: 400 });
+  const msg = await prisma.whatsappMessage.create({ data: { userId: args.userId, to, event: args.event ?? "manual", body: args.text.trim(), sentById: args.actorId, ...(args.vars ? { vars: JSON.parse(JSON.stringify(args.vars)) } : {}) } });
   await whatsappQueue().add("manual", { messageId: msg.id, vars: args.vars ?? {} }, { attempts: 2, backoff: { type: "fixed", delay: 30_000 } });
   return msg;
 }

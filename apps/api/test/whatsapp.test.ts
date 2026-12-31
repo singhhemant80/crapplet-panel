@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { prisma } from "../src/db";
 import { closeQueues } from "../src/jobs/queues";
-import { deliverWhatsapp, getWhatsappConfig, normalizePhone, notifyWhatsapp, saveWhatsappConfig } from "../src/modules/whatsapp/service";
+import { deliverWhatsapp, getWhatsappConfig, normalizePhone, notifyWhatsapp, saveWhatsappConfig, sendManualWhatsapp } from "../src/modules/whatsapp/service";
 
 const RUN = Date.now().toString(36);
 let saved: unknown;
@@ -184,4 +184,8 @@ test("AiSensy: API campaign with the template variables in order; no campaign �
   const mm = await prisma.whatsappMessage.findUniqueOrThrow({ where: { id: manual.id } });
   assert.equal(mm.status, "SKIPPED");
   assert.match(mm.error ?? "", /No AiSensy API campaign/);
+  // …and from the panel the sender is told straight away
+  await assert.rejects(sendManualWhatsapp({ userId, text: "hello", actorId: userId }), /only send approved templates/);
+  // the variables are kept, so a retry sends the same message
+  assert.deepEqual((({ name, total, invoiceNumber }) => ({ name, total, invoiceNumber }))(sent.vars as Record<string, string>), { name: "Asha", total: "₹500.00", invoiceNumber: "PF-9" });
 });
