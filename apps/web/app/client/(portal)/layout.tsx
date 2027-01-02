@@ -144,7 +144,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
           </div>
         </main>
         <footer className="px-4 pb-8 text-center text-xs text-mute sm:px-6 lg:px-8">
-          © {new Date().getFullYear()} Crapplet Infotech · <Link href="/" className="hover:text-primary-dark">Website</Link> · <Link href="/client/knowledgebase" className="hover:text-primary-dark">Help</Link>
+          © {new Date().getFullYear()} Crapplet Infotech · <Link href="/" className="hover:text-primary-dark">Website</Link> · <a href="/kb/" className="hover:text-primary-dark">Help Center</a>
         </footer>
       </div>
     </div>

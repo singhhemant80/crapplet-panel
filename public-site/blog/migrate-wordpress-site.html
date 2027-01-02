@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html class="light" lang="en-IN">
+<head>
+<meta charset="utf-8"/>
+<link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin/>
+<style>@font-face{font-family:"Inter";font-style:normal;font-weight:100 900;font-display:swap;src:url(/fonts/inter-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}@font-face{font-family:"Inter";font-style:normal;font-weight:100 900;font-display:swap;src:url(/fonts/inter-symbols.woff2) format("woff2");unicode-range:U+20A0-20AB,U+20AD-20C0,U+2113,U+2020}</style>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>How to move a WordPress site to a new host without downtime | Crapplet Cloud</title>
+<meta name="description" content="A safe, step-by-step way to migrate a WordPress website to new hosting — backup, copy, test before switching DNS, and fix common problems afterwards."/>
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1"/>
+<link rel="canonical" href="https://crapplet.co.in/blog/migrate-wordpress-site.html"/>
+<meta name="theme-color" content="#7c3aed"/>
+<link rel="icon" type="image/png" href="/Crapplet_Icon.png"/>
+<link rel="apple-touch-icon" href="/Crapplet_Icon.png"/>
+<meta property="og:site_name" content="Crapplet Cloud"/>
+<meta property="og:locale" content="en_IN"/>
+<meta property="og:type" content="article"/>
+<meta property="og:url" content="https://crapplet.co.in/blog/migrate-wordpress-site.html"/>
+<meta property="og:title" content="How to move a WordPress site to a new host without downtime | Crapplet Cloud"/>
+<meta property="og:description" content="A safe, step-by-step way to migrate a WordPress website to new hosting — backup, copy, test before switching DNS, and fix common problems afterwards."/>
+<meta property="og:image" content="https://crapplet.co.in/og/index.jpg"/>
+<meta name="twitter:card" content="summary_large_image"/>
+<meta name="twitter:title" content="How to move a WordPress site to a new host without downtime | Crapplet Cloud"/>
+<meta name="twitter:description" content="A safe, step-by-step way to migrate a WordPress website to new hosting — backup, copy, test before switching DNS, and fix common problems afterwards."/>
+<meta name="twitter:image" content="https://crapplet.co.in/og/index.jpg"/>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://crapplet.co.in/#org","name":"Crapplet Cloud","url":"https://crapplet.co.in/","logo":"https://crapplet.co.in/Crapplet_Icon.png"},{"@type":"BlogPosting","headline":"How to move a WordPress site to a new host without downtime","description":"A safe, step-by-step way to migrate a WordPress website to new hosting — backup, copy, test before switching DNS, and fix common problems afterwards.","datePublished":"2027-01-01","dateModified":"2027-01-01","author":{"@id":"https://crapplet.co.in/#org"},"publisher":{"@id":"https://crapplet.co.in/#org"},"mainEntityOfPage":"https://crapplet.co.in/blog/migrate-wordpress-site.html","inLanguage":"en-IN","articleSection":"Domains & websites"},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://crapplet.co.in/"},{"@type":"ListItem","position":2,"name":"Blog","item":"https://crapplet.co.in/blog/"},{"@type":"ListItem","position":3,"name":"Domains & websites","item":"https://crapplet.co.in/blog/#domains-websites"},{"@type":"ListItem","position":4,"name":"How to move a WordPress site to a new host without downtime","item":"https://crapplet.co.in/blog/migrate-wordpress-site.html"}]}]}</script>
+<link rel="preload" href="/fonts/material-symbols-outlined-subset.woff2?v=bc9e6280" as="font" type="font/woff2" crossorigin/>
+<style>@font-face{font-family:"Material Symbols Outlined";font-style:normal;font-weight:100 700;font-display:block;src:url(/fonts/material-symbols-outlined-subset.woff2?v=bc9e6280) format("woff2")}.material-symbols-outlined{font-family:"Material Symbols Outlined";font-weight:normal;font-style:normal;font-size:24px;line-height:1;letter-spacing:normal;text-transform:none;display:inline-block;white-space:nowrap;word-wrap:normal;direction:ltr;-webkit-font-feature-settings:"liga";font-feature-settings:"liga";-webkit-font-smoothing:antialiased}</style>
+<style data-inline="header.css">/* ═══════════ Crapplet site header (shared by every page) ═══════════ */
+.chdr{--p:#a365fe;--p-d:#7c3aed;--p-dd:#4c1d95;--ink:#0f172a;--mute:#64748b;--line:#ece4fb;
+  position:sticky!important;top:0;z-index:48;width:100%;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
+  background:none!important;border:0!important;-webkit-font-smoothing:antialiased}
+.chdr::after{display:none!important}
+.chdr *,.chdr *::before,.chdr *::after{box-sizing:border-box}
+.chdr a{text-decoration:none;color:inherit}
+.chdr button{font-family:inherit}
+.chdr .ms{font-family:"Material Symbols Outlined";font-weight:normal;font-style:normal;line-height:1;letter-spacing:normal;text-transform:none;display:inline-block;white-space:nowrap;-webkit-font-feature-settings:"liga";font-feature-settings:"liga";font-size:18px;font-variation-settings:"FILL" 0,"wght" 500}
+.chdr-wrap{max-width:1280px;margin:0 auto;padding:0 24px}
+
+/* ── top strip ── */
+.chdr-top{background:linear-gradient(90deg,#2a0f57,#3b1580 50%,#2a0f57);color:#fff;font-size:13px;font-weight:600;overflow:hidden;max-height:44px;transition:max-height .3s ease,opacity .3s}
+.chdr-top .chdr-wrap{display:flex;align-items:center;justify-content:space-between;gap:16px;height:40px}
+.chdr-offer{display:flex;align-items:center;gap:10px;min-width:0}
+.chdr-pill{flex-shrink:0;padding:3px 10px;border-radius:999px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.18);font-size:10.5px;font-weight:800;letter-spacing:.1em}
+.chdr-offer-text{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chdr-offer-text b{color:#e9d5ff;font-weight:800;letter-spacing:.04em}
+.chdr-offer:hover .chdr-offer-text{text-decoration:underline;text-underline-offset:3px}
+.chdr-top-links{display:flex;align-items:center;gap:22px;flex-shrink:0}
+.chdr-top-links a,.chdr-top-links span{display:inline-flex;align-items:center;gap:6px;opacity:.9;transition:opacity .2s}
+.chdr-top-links a:hover{opacity:1}
+.chdr-dot{width:8px;height:8px;border-radius:50%;background:#4ade80;box-shadow:0 0 0 3px rgba(74,222,128,.25)}
+.chdr-scrolled .chdr-top{max-height:0;opacity:0}
+
+/* ── main bar ── */
+.chdr-main{background:linear-gradient(180deg,#f6f0ff 0%,#fbf8ff 100%);border-bottom:1px solid var(--line);transition:box-shadow .3s}
+.chdr-scrolled .chdr-main{box-shadow:0 10px 30px rgba(76,29,149,.08)}
+.chdr-row1{display:flex;align-items:center;gap:24px;height:76px}
+.chdr-logo{display:flex;align-items:center;flex-shrink:0}
+.chdr-logo img{height:44px;width:auto;display:block;transition:transform .3s}
+.chdr-logo:hover img{transform:scale(1.04)}
+
+.chdr-search{position:relative;flex:1;max-width:520px;margin:0 auto}
+.chdr-search-box{display:flex;align-items:center;gap:10px;height:48px;padding:0 10px 0 16px;border-radius:14px;background:#fff;border:1px solid #e6dcf8;box-shadow:0 1px 2px rgba(15,23,42,.04);transition:border-color .2s,box-shadow .2s}
+.chdr-search-box:focus-within{border-color:var(--p);box-shadow:0 0 0 4px rgba(163,101,254,.15)}
+.chdr-search-box .ms{color:var(--mute);font-size:21px}
+.chdr-search input{flex:1;min-width:0;height:100%;border:0!important;outline:0!important;box-shadow:none!important;background:transparent;font:500 15px/1 inherit;color:var(--ink);padding:0!important}
+.chdr-search input::placeholder{color:#94a3b8}
+.chdr-kbd{flex-shrink:0;padding:4px 7px;border-radius:7px;border:1px solid #e2e8f0;background:#f8fafc;font-size:11px;font-weight:600;color:var(--mute)}
+.chdr-results{position:absolute;left:0;right:0;top:calc(100% + 8px);background:#fff;border:1px solid #ede9fe;border-radius:16px;box-shadow:0 20px 50px rgba(76,29,149,.16);padding:8px;display:none;max-height:360px;overflow:auto;z-index:5}
+.chdr-results.open{display:block}
+.chdr-res{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:10px;cursor:pointer}
+.chdr-res .ms{width:34px;height:34px;border-radius:10px;background:#f3e8ff;color:var(--p-d);display:grid;place-items:center;font-size:19px}
+.chdr-res b{display:block;font-size:14px;font-weight:700;color:var(--ink)}
+.chdr-res small{display:block;font-size:12.5px;color:var(--mute);margin-top:1px}
+.chdr-res.active,.chdr-res:hover{background:#faf5ff}
+.chdr-empty{padding:14px;font-size:14px;color:var(--mute);text-align:center}
+
+.chdr-actions{display:flex;align-items:center;gap:18px;flex-shrink:0}
+.chdr .cur-toggle{height:44px;padding:4px;background:#fff;border:1px solid #e6dcf8;border-radius:12px;font-size:13px}
+.chdr .cur-toggle .cur-btn{padding:0 14px;border-radius:9px;color:#334155;font-weight:700}
+.chdr .cur-toggle .cur-btn.is-active{background:var(--p);color:#fff;box-shadow:0 4px 12px rgba(163,101,254,.35)}
+.chdr-support{display:inline-flex;align-items:center;gap:7px;font-size:15px;font-weight:700;color:var(--ink)!important;transition:color .2s}
+.chdr-support .ms{font-size:21px}
+.chdr-support:hover{color:var(--p-d)!important}
+.chdr-cta{display:inline-flex;align-items:center;gap:8px;height:48px;padding:0 22px;border-radius:12px;background:linear-gradient(135deg,#a365fe,#7c3aed);color:#fff!important;font-size:15px;font-weight:800;box-shadow:0 8px 22px rgba(124,58,237,.3);transition:transform .2s,box-shadow .2s}
+.chdr-cta:hover{transform:translateY(-1px);box-shadow:0 12px 28px rgba(124,58,237,.4)}
+.chdr-cta .ms{font-size:19px;transition:transform .2s}
+.chdr-cta:hover .ms{transform:translateX(3px)}
+
+/* hamburger (keeps the existing drawer script working) */
+.chdr #menu-toggle{display:none;position:relative;width:44px;height:44px;border-radius:12px;border:1px solid #e6dcf8;background:#fff;flex-direction:column;align-items:center;justify-content:center;gap:5px;cursor:pointer;padding:0}
+.chdr #menu-toggle .bar{display:block;height:2px;border-radius:2px;background:#1e293b;transition:all .35s cubic-bezier(.22,1,.36,1)}
+.chdr #menu-toggle .bar-top,.chdr #menu-toggle .bar-bot{width:20px}
+.chdr #menu-toggle .bar-mid{width:14px;transform-origin:right center}
+.chdr #menu-toggle.open .bar-top{transform:translateY(7px) rotate(45deg)}
+.chdr #menu-toggle.open .bar-mid{width:0;opacity:0}
+.chdr #menu-toggle.open .bar-bot{transform:translateY(-7px) rotate(-45deg)}
+
+/* ── nav row ── */
+.chdr-row2{position:relative;display:flex;align-items:center;justify-content:space-between;gap:16px;height:58px;border-top:1px solid var(--line)}
+.chdr-badge{display:inline-flex;align-items:center;gap:7px;font-size:13.5px;font-weight:700;color:#334155;white-space:nowrap}
+.chdr-badge .ms{color:var(--p-d);font-size:19px}
+.chdr-nav{display:flex;align-items:center;gap:6px}
+.chdr-item{position:static}
+.chdr-link{display:inline-flex;align-items:center;gap:7px;height:40px;padding:0 15px;border-radius:999px;border:0;background:transparent;font-size:15px;font-weight:700;color:#1e293b!important;cursor:pointer;white-space:nowrap;transition:background .2s,color .2s}
+.chdr-link .ms{font-size:19px}
+.chdr-link .chev{font-size:18px;transition:transform .25s}
+.chdr-link:hover,.chdr-item.open>.chdr-link{background:#f1e8ff;color:var(--p-d)!important}
+.chdr-link.is-current{background:#ede1ff;color:var(--p-d)!important}
+.chdr-item.open>.chdr-link .chev{transform:rotate(180deg)}
+
+/* mega menu */
+.chdr-mega{position:absolute;top:calc(100% - 4px);max-width:calc(100vw - 32px);left:50%;display:flex;width:max-content;background:#fff;border-radius:20px;box-shadow:0 30px 70px rgba(46,16,101,.22),0 0 0 1px rgba(124,58,237,.08);overflow:hidden;opacity:0;visibility:hidden;transform:translate(-50%,8px);transition:opacity .2s,transform .25s,visibility .2s;z-index:10}
+.chdr-mega::before{content:"";position:absolute;left:0;right:0;top:-14px;height:14px}
+.chdr-item.open .chdr-mega{opacity:1;visibility:visible;transform:translate(-50%,0)}
+.chdr-feature{position:relative;width:290px;padding:30px 28px;color:#fff;overflow:hidden;background:radial-gradient(circle at 85% 15%,rgba(255,255,255,.18) 0,transparent 40%),linear-gradient(150deg,#8b5cf6 0%,#6d28d9 60%,#4c1d95 100%);display:flex;flex-direction:column}
+.chdr-feature::after{content:"";position:absolute;right:-60px;bottom:-60px;width:180px;height:180px;border-radius:50%;background:rgba(255,255,255,.07)}
+.chdr-ficon{width:52px;height:52px;border-radius:14px;background:rgba(255,255,255,.18);display:grid;place-items:center;margin-bottom:22px}
+.chdr-ficon .ms{font-size:28px;color:#fff}
+.chdr-feature h4{margin:0 0 8px;font-size:21px;font-weight:800;line-height:1.25;color:#fff}
+.chdr-feature p{margin:0 0 16px;font-size:14px;line-height:1.5;color:rgba(255,255,255,.85)}
+.chdr-feature p b{color:#fff;letter-spacing:.05em}
+.chdr-chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:24px}
+.chdr-chips span{padding:5px 11px;border-radius:999px;background:rgba(255,255,255,.16);font-size:12px;font-weight:600}
+.chdr-explore{margin-top:auto;display:flex;align-items:center;justify-content:space-between;font-size:15px;font-weight:800;color:#fff!important;position:relative;z-index:1}
+.chdr-explore .ms{transition:transform .2s}
+.chdr-explore:hover .ms{transform:translateX(4px)}
+.chdr-list{padding:14px;display:grid;grid-template-columns:repeat(var(--cols,1),minmax(300px,1fr));gap:2px;align-content:start}
+.chdr-li{display:flex;align-items:flex-start;gap:14px;padding:14px;border-radius:14px;transition:background .2s}
+.chdr-li:hover{background:#faf5ff}
+.chdr-li.is-current{background:#f5edff}
+.chdr-li-icon{flex-shrink:0;width:46px;height:46px;border-radius:13px;background:#f3e8ff;display:grid;place-items:center;transition:background .2s}
+.chdr-li-icon .ms{font-size:23px;color:var(--p-d)}
+.chdr-li:hover .chdr-li-icon{background:var(--p)}
+.chdr-li:hover .chdr-li-icon .ms{color:#fff}
+.chdr-li b{display:flex;align-items:center;gap:8px;font-size:15.5px;font-weight:700;color:var(--ink)}
+.chdr-li small{display:block;margin-top:3px;font-size:13.5px;line-height:1.4;color:var(--mute)}
+.chdr-tag{padding:2px 8px;border-radius:6px;background:#dcfce7;color:#15803d;font-size:10.5px;font-weight:800;letter-spacing:.04em}
+
+/* ── responsive ── */
+@media (max-width:1279px){.chdr-badge--right{display:none}}
+@media (max-width:1100px){.chdr-badge--left{display:none}.chdr-row2{justify-content:center}.chdr-support span:last-child{display:none}}
+@media (max-width:1023px){
+  .chdr-row2,.chdr-top-links,.chdr-support,.chdr-cta,.chdr-kbd{display:none}
+  .chdr #menu-toggle{display:flex}
+  .chdr-row1{height:68px;gap:14px}
+  .chdr-actions{gap:10px}
+}
+@media (max-width:767px){
+  .chdr-wrap{padding:0 16px}
+  .chdr-search{display:none}
+  .chdr-actions{margin-left:auto}
+  .chdr-logo img{height:38px}
+  .chdr .cur-toggle{height:40px;font-size:12px}
+  .chdr .cur-toggle .cur-btn{padding:0 10px}
+  .chdr-top{font-size:12px}
+}
+@media (max-width:380px){.chdr .cur-toggle .cur-btn{padding:0 8px}}
+
+/* fallback mobile panel (pages without the slide-out drawer) */
+.chdr-mpanel{display:none;border-top:1px solid var(--line);background:#fff;padding:8px 16px 16px}
+.chdr-mpanel.open{display:block}
+.chdr-mpanel a{display:block;padding:11px 4px;font-weight:600;color:#1e293b;border-bottom:1px solid #f1f5f9}
+@media (min-width:1024px){.chdr-mpanel{display:none!important}}
+.chdr.scrolled{box-shadow:none!important}</style>
+<style data-inline="footer.css">/* ═══════════ Crapplet site footer (shared by every page; synced into pages by tools/sync-footer.mjs) ═══════════ */
+.cfoot{position:relative;overflow:hidden;width:100%;background:#1a0b3d;color:#d7cdf3;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+.cfoot *{box-sizing:border-box}
+.cfoot a{text-decoration:none;color:inherit}
+.cfoot .cf-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center top;filter:saturate(1.1)}
+.cfoot .cf-ov{position:absolute;inset:0;background:linear-gradient(180deg,rgba(22,8,52,.25) 0%,rgba(22,8,52,.6) 38%,rgba(17,7,40,.96) 70%)}
+.cfoot .cf-in{position:relative;max-width:1240px;margin:0 auto;padding:0 40px}
+.cfoot .cf-ico{width:18px;height:18px;flex:none}
+.cfoot .cf-hero{text-align:center;padding:64px 0 30px}
+.cfoot .cf-hero h2{margin:0;font-size:36px;line-height:1.2;color:#fff;font-weight:800;letter-spacing:-.01em}
+.cfoot .cf-hero p{margin:10px 0 0;color:#e1d7fb;font-size:15px}
+.cfoot .cf-btns{display:inline-flex;flex-wrap:wrap;justify-content:center;gap:12px;margin-top:22px}
+.cfoot .cf-b1{background:linear-gradient(90deg,#a365fe,#7c5cff);color:#fff!important;font-weight:800;padding:14px 26px;border-radius:14px;box-shadow:0 10px 30px -10px #a365fe;transition:transform .15s}
+.cfoot .cf-b2{display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.3);color:#fff!important;font-weight:700;padding:13px 22px;border-radius:14px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);transition:background .15s}
+.cfoot .cf-b1:hover{transform:translateY(-2px)}
+.cfoot .cf-b2:hover{background:rgba(255,255,255,.2)}
+.cfoot .cf-svcs{display:grid;grid-template-columns:repeat(6,1fr);gap:14px}
+.cfoot .cf-svc{display:block;background:rgba(20,10,48,.45);border:1px solid rgba(255,255,255,.16);border-radius:18px;padding:18px 16px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);transition:transform .15s,border-color .15s,background .15s}
+.cfoot .cf-svc:hover{transform:translateY(-3px);border-color:rgba(196,163,255,.6);background:rgba(40,18,90,.55)}
+.cfoot .cf-svc .cf-i{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;background:linear-gradient(135deg,#a365fe,#5b8cff);color:#fff;margin-bottom:12px;box-shadow:0 8px 20px -8px rgba(163,101,254,.8)}
+.cfoot .cf-svc b{display:block;color:#fff;font-size:15px;font-weight:700}
+.cfoot .cf-svc small{display:block;font-size:12.5px;color:#cdbff0;margin-top:2px}
+.cfoot .cf-grid{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr 1.3fr;gap:34px;padding:40px 0 32px;margin-top:34px;border-top:1px solid rgba(255,255,255,.14)}
+.cfoot h3{margin:0 0 14px;color:#fff;font-size:15px;font-weight:800}
+.cfoot nav a{display:block;font-size:14px;padding:5px 0;color:#c9bdea;transition:color .15s}
+.cfoot nav a:hover{color:#fff}
+.cfoot .cf-logo{background:#fff;border-radius:14px;padding:9px 13px;display:inline-block}
+.cfoot .cf-logo img{height:34px;width:auto;display:block}
+.cfoot .cf-about{font-size:14px;line-height:1.7;margin:16px 0}
+.cfoot .cf-soc{display:flex;gap:10px}
+.cfoot .cf-soc a{width:38px;height:38px;border-radius:12px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);display:grid;place-items:center;color:#fff;transition:background .15s}
+.cfoot .cf-soc a:hover{background:rgba(163,101,254,.45)}
+.cfoot .cf-ct{display:flex;gap:10px;align-items:flex-start;font-size:14px;margin-bottom:11px;color:#efe8ff;line-height:1.45}
+.cfoot .cf-ct .cf-ico{color:#c4a3ff;margin-top:1px}
+.cfoot .cf-bottom{border-top:1px solid rgba(255,255,255,.14);padding:18px 0 24px;display:flex;justify-content:space-between;align-items:center;gap:20px;font-size:13px;color:#bfb2e6}
+.cfoot .cf-pay{background:#fff;border-radius:12px;padding:6px 10px;display:inline-flex;gap:6px;align-items:center}
+.cfoot .cf-pay img{height:28px;width:auto;display:block}
+@media (max-width:1024px){
+  .cfoot .cf-svcs{grid-template-columns:repeat(3,1fr)}
+  .cfoot .cf-grid{grid-template-columns:repeat(3,1fr)}
+  .cfoot .cf-brand{grid-column:1/-1}
+}
+@media (max-width:640px){
+  .cfoot .cf-in{padding:0 18px}
+  .cfoot .cf-hero{padding:44px 0 24px}
+  .cfoot .cf-hero h2{font-size:25px}
+  .cfoot .cf-svcs{grid-template-columns:repeat(2,1fr);gap:10px}
+  .cfoot .cf-svc{padding:14px 12px;border-radius:15px}
+  .cfoot .cf-svc .cf-i{width:36px;height:36px;margin-bottom:9px}
+  .cfoot .cf-grid{grid-template-columns:repeat(2,1fr);gap:26px 18px;padding:30px 0 24px}
+  .cfoot .cf-contact{grid-column:1/-1}
+  .cfoot .cf-bottom{flex-direction:column-reverse;align-items:flex-start}
+  .cfoot .cf-pay img{height:24px}
+}</style>
+<style data-inline="content.css">/* Blog + Help Center pages (built by tools/build-content.mjs) */
+.cx-body{margin:0;background:#faf8ff;color:#1e1b2e;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+.cx-body *{box-sizing:border-box}
+.cx-main{min-height:60vh}
+.cx-wrap{max-width:1180px;margin:0 auto;padding:0 24px}
+.cx-crumbs{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px;color:#7a7396;padding:22px 0 10px}
+.cx-crumbs a{color:#7c3aed;text-decoration:none}
+.cx-crumbs a:hover{text-decoration:underline}
+.cx-crumbs .sep{color:#c8c1de}
+.cx-hero{background:radial-gradient(900px 340px at 80% -10%,rgba(163,101,254,.22),transparent 70%),radial-gradient(700px 300px at 0% 0%,rgba(91,140,255,.14),transparent 70%);border-bottom:1px solid #ece6fb;padding-bottom:34px}
+.cx-hero h1{font-size:44px;line-height:1.1;font-weight:850;letter-spacing:-.02em;margin:10px 0 10px;color:#150b33}
+.cx-hero p{font-size:17px;color:#5b5577;max-width:680px;margin:0}
+.cx-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:24px}
+.cx-chip{border:1px solid #e1d9f7;background:#fff;color:#4b4466;border-radius:999px;padding:8px 15px;font:600 13.5px Inter,sans-serif;cursor:pointer;transition:all .15s}
+.cx-chip:hover{border-color:#a365fe;color:#7c3aed}
+.cx-chip.is-on{background:linear-gradient(90deg,#a365fe,#7c5cff);border-color:transparent;color:#fff}
+.cx-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;padding:32px 0 56px}
+.cx-card{display:flex;flex-direction:column;gap:10px;background:#fff;border:1px solid #ece6fb;border-radius:20px;padding:22px;text-decoration:none;color:inherit;transition:transform .15s,box-shadow .15s,border-color .15s}
+.cx-card:hover{transform:translateY(-3px);border-color:#cdb5ff;box-shadow:0 18px 40px -22px rgba(124,58,237,.45)}
+.cx-card h3{margin:0;font-size:18px;line-height:1.35;font-weight:750;color:#150b33}
+.cx-card p{margin:0;font-size:14.5px;line-height:1.6;color:#5b5577;flex:1}
+.cx-pill{align-self:flex-start;display:inline-block;background:#f3ecff;color:#7c3aed;font-size:12px;font-weight:700;border-radius:999px;padding:4px 11px}
+.cx-meta{font-size:13px;color:#8d87a8}
+.cx-article-grid{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:44px;align-items:start;padding-bottom:20px}
+.cx-article{background:#fff;border:1px solid #ece6fb;border-radius:24px;padding:40px 46px}
+.cx-head h1{font-size:38px;line-height:1.15;font-weight:850;letter-spacing:-.02em;margin:14px 0 12px;color:#150b33}
+.cx-lede{font-size:18px;line-height:1.6;color:#5b5577;margin:0 0 12px}
+.cx-head{border-bottom:1px solid #f0ebfb;padding-bottom:20px;margin-bottom:8px}
+.cx-prose{font-size:16.5px;line-height:1.78;color:#2d2944}
+.cx-prose h2{font-size:26px;line-height:1.3;margin:38px 0 12px;color:#150b33;font-weight:800;scroll-margin-top:120px}
+.cx-prose h3{font-size:20px;margin:28px 0 8px;color:#150b33;font-weight:750;scroll-margin-top:120px}
+.cx-prose h4{font-size:17px;margin:22px 0 6px;color:#150b33}
+.cx-prose p{margin:0 0 16px}
+.cx-prose ul,.cx-prose ol{margin:0 0 18px;padding-left:24px}
+.cx-prose li{margin:6px 0}
+.cx-prose a{color:#7c3aed;font-weight:600;text-decoration:underline;text-decoration-color:#d9c6ff;text-underline-offset:3px}
+.cx-prose a:hover{text-decoration-color:#7c3aed}
+.cx-prose strong{color:#150b33}
+.cx-prose code{background:#f4f0ff;color:#5b21b6;border-radius:6px;padding:2px 6px;font:500 .88em ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.cx-prose pre{background:#140d2b;color:#e9e3ff;border-radius:14px;padding:18px 20px;overflow-x:auto;margin:0 0 20px;font-size:14px;line-height:1.6}
+.cx-prose pre code{background:none;color:inherit;padding:0;font-size:inherit}
+.cx-prose .table-wrap{overflow-x:auto;margin:0 0 20px;border:1px solid #ece6fb;border-radius:14px}
+.cx-prose table{width:100%;border-collapse:collapse;font-size:15px}
+.cx-prose th,.cx-prose td{padding:11px 14px;text-align:left;border-bottom:1px solid #f0ebfb;vertical-align:top}
+.cx-prose th{background:#faf7ff;color:#150b33;font-weight:700}
+.cx-prose tr:last-child td{border-bottom:0}
+.callout{border-radius:14px;padding:14px 18px;margin:0 0 18px;font-size:15.5px;line-height:1.65;border:1px solid}
+.callout-note{background:#f5f8ff;border-color:#d8e3ff}
+.callout-tip{background:#f2fbf5;border-color:#c9ecd6}
+.callout-warn{background:#fff8ee;border-color:#ffdfb0}
+.cx-side{position:sticky;top:130px;display:flex;flex-direction:column;gap:18px}
+.cx-toc{background:#fff;border:1px solid #ece6fb;border-radius:18px;padding:18px 20px;display:flex;flex-direction:column;gap:2px}
+.cx-toc strong{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:#8d87a8;margin-bottom:6px}
+.cx-toc a{font-size:14px;color:#4b4466;text-decoration:none;padding:5px 0;line-height:1.4}
+.cx-toc a:hover{color:#7c3aed}
+.cx-cta{background:linear-gradient(150deg,#2a0f63,#4c1d95 55%,#5b3fd6);color:#efe8ff;border-radius:20px;padding:22px}
+.cx-cta strong{display:block;color:#fff;font-size:18px;margin-bottom:6px}
+.cx-cta p{margin:0 0 16px;font-size:14px;line-height:1.6}
+.cx-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:linear-gradient(90deg,#a365fe,#7c5cff);color:#fff!important;font-weight:750;font-size:14.5px;border-radius:12px;padding:11px 18px;text-decoration:none!important;box-shadow:0 10px 24px -12px #a365fe}
+.cx-btn:hover{filter:brightness(1.07)}
+.cx-btn-ghost{background:#fff;color:#4c1d95!important;border:1px solid #dccdfb;box-shadow:none}
+.cx-cta .cx-btn{background:#fff;color:#4c1d95!important}
+.cx-related h2{font-size:24px;margin:30px 0 0;color:#150b33}
+.cx-related .cx-grid{padding-top:18px}
+.cx-help{display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap;background:#f6f1ff;border:1px solid #e6dafc;border-radius:20px;padding:22px 24px;margin:34px 0 10px}
+.cx-help strong{font-size:18px;color:#150b33}
+.cx-help p{margin:4px 0 0;color:#5b5577;font-size:14.5px}
+.cx-help-btns{display:flex;gap:10px;flex-wrap:wrap}
+.cx-wrap>.cx-help{margin:10px 0 56px}
+.cx-hero-kb{text-align:center}
+.cx-hero-kb .cx-crumbs{justify-content:center}
+.cx-hero-kb p{margin:0 auto}
+.cx-search{position:relative;max-width:640px;margin:26px auto 0}
+.cx-search input{width:100%;border:1px solid #dccdfb;border-radius:16px;padding:17px 20px;font:500 16px Inter,sans-serif;background:#fff;box-shadow:0 16px 40px -24px rgba(124,58,237,.5);outline:none}
+.cx-search input:focus{border-color:#a365fe}
+.cx-search-res{display:none;position:absolute;left:0;right:0;top:calc(100% + 8px);background:#fff;border:1px solid #e6dafc;border-radius:16px;box-shadow:0 24px 50px -20px rgba(30,10,80,.35);text-align:left;z-index:30;overflow:hidden}
+.cx-search-res.open{display:block}
+.cx-search-res a{display:flex;flex-direction:column;gap:2px;padding:12px 18px;text-decoration:none;color:#150b33;border-bottom:1px solid #f3effc}
+.cx-search-res a:hover{background:#faf7ff}
+.cx-search-res a span{font-size:12.5px;color:#8d87a8}
+.cx-search-res .none{padding:14px 18px;font-size:14px;color:#5b5577}
+.cx-search-res .none a{display:inline;padding:0;border:0;color:#7c3aed}
+.cx-kbgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;padding:34px 0 10px}
+.cx-kbsec{background:#fff;border:1px solid #ece6fb;border-radius:20px;padding:22px 24px;scroll-margin-top:130px}
+.cx-kbsec h2{margin:0 0 12px;font-size:18px;color:#150b33}
+.cx-kbsec ul{list-style:none;margin:0;padding:0}
+.cx-kbsec li{border-top:1px solid #f3effc}
+.cx-kbsec li:first-child{border-top:0}
+.cx-kbsec a{display:block;padding:9px 0;font-size:14.5px;color:#3b3556;text-decoration:none;line-height:1.45}
+.cx-kbsec a:hover{color:#7c3aed}
+@media (max-width:1024px){
+  .cx-grid,.cx-kbgrid{grid-template-columns:repeat(2,1fr)}
+  .cx-article-grid{grid-template-columns:minmax(0,1fr)}
+  .cx-side{position:static}
+  .cx-toc{display:none}
+}
+@media (max-width:640px){
+  .cx-wrap{padding:0 16px}
+  .cx-hero h1{font-size:32px}
+  .cx-head h1{font-size:28px}
+  .cx-lede{font-size:16.5px}
+  .cx-grid,.cx-kbgrid{grid-template-columns:minmax(0,1fr)}
+  .cx-article{padding:24px 18px;border-radius:18px}
+  .cx-prose{font-size:16px}
+  .cx-prose h2{font-size:22px}
+}</style>
+
+</head>
+<body class="cx-body">
+<header id="site-header" class="chdr">
+  <div class="chdr-top"><div class="chdr-wrap">
+    <a class="chdr-offer" href="/linux-vps-hosting.html"><span class="chdr-pill">OFFER</span><span class="ms" style="font-size:17px">sell</span><span class="chdr-offer-text">15% off Linux &amp; Windows VPS &middot; code <b>SPECIAL15</b></span></a>
+    <div class="chdr-top-links">
+      <span><i class="chdr-dot"></i>99.99% Uptime SLA</span>
+      <a href="/contact.html"><span class="ms">support_agent</span>24/7 Support</a>
+      <a href="/kb/"><span class="ms">help</span>Help Center</a><a href="/contact.html"><span class="ms">mail</span>Contact</a><a href="tel:+919039573607"><span class="ms">call</span>+91 90395 73607</a>
+      <a href="/clientarea/index.php?rp=/login"><span class="ms">account_circle</span>Client Area</a>
+    </div>
+  </div></div>
+  <div class="chdr-main"><div class="chdr-wrap">
+    <div class="chdr-row1">
+      <a class="chdr-logo" href="/" aria-label="Crapplet Cloud home"><img decoding="async" src="/img/crapplet-logo.webp" alt="Crapplet Cloud"></a>
+      <div class="chdr-search" role="search">
+        <label class="chdr-search-box"><span class="ms">search</span><input type="search" placeholder="Search VPS, hosting, servers..." aria-label="Search the site" autocomplete="off"><span class="chdr-kbd">Ctrl K</span></label>
+        <div class="chdr-results" role="listbox"></div>
+      </div>
+      <div class="chdr-actions">
+        <div class="cur-toggle" role="group" aria-label="Currency"><button type="button" class="cur-btn is-active" data-currency="INR" aria-pressed="true">&#8377; INR</button><button type="button" class="cur-btn" data-currency="USD" aria-pressed="false">$ USD</button></div>
+        <a class="chdr-support" href="/contact.html"><span class="ms">support_agent</span><span>Support</span></a>
+        <a class="chdr-cta" href="/clientarea/index.php?rp=/login">Login <span class="ms">arrow_forward</span></a>
+        <button id="menu-toggle" type="button" aria-label="Open menu"><span class="bar bar-top"></span><span class="bar bar-mid"></span><span class="bar bar-bot"></span></button>
+      </div>
+    </div>
+    <div class="chdr-row2">
+      <span class="chdr-badge chdr-badge--left"><span class="ms">verified</span>99.99% Uptime SLA</span>
+      <nav class="chdr-nav" aria-label="Main"><div class="chdr-item"><a class="chdr-link is-current" href="/" aria-current="page"><span class="ms">home</span>Home</a></div><div class="chdr-item" data-menu="hosting"><button type="button" class="chdr-link" aria-expanded="false" aria-haspopup="true"><span class="ms">cloud</span>Hosting<span class="ms chev">expand_more</span></button><div class="chdr-mega" role="menu"><div class="chdr-feature"><span class="chdr-ficon"><span class="ms">rocket_launch</span></span><h4>Launch your site fast</h4><p>Free SSL and NVMe storage on every hosting plan.</p><div class="chdr-chips"><span>Free SSL</span><span>NVMe storage</span></div><a class="chdr-explore" href="/shared-hosting.html">Explore <span class="ms">arrow_forward</span></a></div><div class="chdr-list" style="--cols:1"><a class="chdr-li" href="/shared-hosting.html"><span class="chdr-li-icon"><span class="ms">cloud</span></span><span><b>Shared Hosting</b><small>Affordable hosting for websites &amp; blogs</small></span></a><a class="chdr-li" href="/reseller-hosting.html"><span class="chdr-li-icon"><span class="ms">storefront</span></span><span><b>Reseller Hosting</b><small>Start your own hosting business</small></span></a><a class="chdr-li" href="/wordpress-hosting.html"><span class="chdr-li-icon"><span class="ms">web</span></span><span><b>WordPress Hosting</b><small>Fast, secure hosting tuned for WordPress</small></span></a></div></div></div><div class="chdr-item" data-menu="vps"><button type="button" class="chdr-link" aria-expanded="false" aria-haspopup="true"><span class="ms">dns</span>VPS &amp; Cloud<span class="ms chev">expand_more</span></button><div class="chdr-mega" role="menu"><div class="chdr-feature"><span class="chdr-ficon"><span class="ms">sell</span></span><h4>15% off Linux &amp; Windows VPS</h4><p>Use code <b>SPECIAL15</b> at checkout.</p><div class="chdr-chips"><span>Root / RDP access</span><span>Instant setup</span></div><a class="chdr-explore" href="/linux-vps-hosting.html">Explore <span class="ms">arrow_forward</span></a></div><div class="chdr-list" style="--cols:2"><a class="chdr-li" href="/linux-vps-hosting.html"><span class="chdr-li-icon"><span class="ms">terminal</span></span><span><b>Linux VPS<span class="chdr-tag">15% OFF</span></b><small>Full root access, SSD &amp; instant setup</small></span></a><a class="chdr-li" href="/windows-vps-hosting.html"><span class="chdr-li-icon"><span class="ms">desktop_windows</span></span><span><b>Windows VPS<span class="chdr-tag">15% OFF</span></b><small>Full RDP access with SSD storage</small></span></a><a class="chdr-li" href="/forex-vps-hosting.html"><span class="chdr-li-icon"><span class="ms">candlestick_chart</span></span><span><b>Forex VPS</b><small>Low-latency VPS for trading platforms</small></span></a><a class="chdr-li" href="/n8n-vps-hosting.html"><span class="chdr-li-icon"><span class="ms">account_tree</span></span><span><b>n8n VPS</b><small>Self-host n8n with unlimited workflows</small></span></a><a class="chdr-li" href="/minecraft-vps-hosting.html"><span class="chdr-li-icon"><span class="ms">sports_esports</span></span><span><b>Minecraft VPS</b><small>Game servers live in under 60 seconds</small></span></a><a class="chdr-li" href="/gold-vps-hosting.html"><span class="chdr-li-icon"><span class="ms">workspace_premium</span></span><span><b>Gold VPS</b><small>Premium high-performance VPS plans</small></span></a><a class="chdr-li" href="/tally-on-cloud.html"><span class="chdr-li-icon"><span class="ms">calculate</span></span><span><b>Tally on Cloud</b><small>Access Tally securely from anywhere</small></span></a></div></div></div><div class="chdr-item" data-menu="servers"><button type="button" class="chdr-link" aria-expanded="false" aria-haspopup="true"><span class="ms">storage</span>Servers<span class="ms chev">expand_more</span></button><div class="chdr-mega" role="menu"><div class="chdr-feature"><span class="chdr-ficon"><span class="ms">apartment</span></span><h4>Enterprise infrastructure</h4><p>Dedicated, GPU and colocation from our Tier III data centre in Noida — Mumbai coming soon.</p><div class="chdr-chips"><span>DDoS protected</span><span>24/7 support</span></div><a class="chdr-explore" href="/dedicated-hosting.html">Explore <span class="ms">arrow_forward</span></a></div><div class="chdr-list" style="--cols:2"><a class="chdr-li" href="/dedicated-hosting.html"><span class="chdr-li-icon"><span class="ms">dns</span></span><span><b>Dedicated Servers</b><small>Bare-metal servers, fully yours</small></span></a><a class="chdr-li" href="/gpu-server.html"><span class="chdr-li-icon"><span class="ms">memory</span></span><span><b>GPU Servers</b><small>NVIDIA H100, A100, L40S &amp; RTX GPUs</small></span></a><a class="chdr-li" href="/colocation.html"><span class="chdr-li-icon"><span class="ms">hub</span></span><span><b>Colocation</b><small>Tier III data centre in Noida</small></span></a><a class="chdr-li" href="/ddos-protection.html"><span class="chdr-li-icon"><span class="ms">security</span></span><span><b>DDoS Protection</b><small>Always-on protection for your services</small></span></a></div></div></div><div class="chdr-item"><a class="chdr-link" href="/domain.html"><span class="ms">language</span>Domains</a></div><div class="chdr-item"><a class="chdr-link" href="/blog/"><span class="ms">article</span>Blog</a></div><div class="chdr-item"><a class="chdr-link" href="/kb/"><span class="ms">help</span>Help</a></div></nav>
+      <span class="chdr-badge chdr-badge--right"><span class="ms">location_on</span>Tier III DC Noida · Mumbai soon</span>
+    </div>
+  </div>
+  <div class="chdr-mpanel"><a href="/">Home</a><a href="/shared-hosting.html">Shared Hosting</a><a href="/reseller-hosting.html">Reseller Hosting</a><a href="/wordpress-hosting.html">WordPress Hosting</a><a href="/linux-vps-hosting.html">Linux VPS</a><a href="/windows-vps-hosting.html">Windows VPS</a><a href="/forex-vps-hosting.html">Forex VPS</a><a href="/n8n-vps-hosting.html">n8n VPS</a><a href="/minecraft-vps-hosting.html">Minecraft VPS</a><a href="/gold-vps-hosting.html">Gold VPS</a><a href="/tally-on-cloud.html">Tally on Cloud</a><a href="/dedicated-hosting.html">Dedicated Servers</a><a href="/gpu-server.html">GPU Servers</a><a href="/colocation.html">Colocation</a><a href="/ddos-protection.html">DDoS Protection</a><a href="/domain.html">Domains</a><a href="/blog/">Blog</a><a href="/kb/">Help Center</a><a href="/contact.html">Contact</a><a href="/clientarea/index.php?rp=/login">Login</a></div>
+  </div>
+</header>
+<main class="cx-main">
+
+<div class="cx-wrap">
+<nav class="cx-crumbs" aria-label="Breadcrumb"><a href="/">Home</a><span class="sep">/</span><a href="/blog/">Blog</a><span class="sep">/</span><a href="/blog/#domains-websites">Domains &amp; websites</a><span class="sep">/</span><span>How to move a WordPress site to a new host without downtime</span></nav>
+<div class="cx-article-grid">
+<article class="cx-article">
+  <header class="cx-head">
+    <span class="cx-pill">Domains &amp; websites</span>
+    <h1>How to move a WordPress site to a new host without downtime</h1>
+    <p class="cx-lede">A safe, step-by-step way to migrate a WordPress website to new hosting — backup, copy, test before switching DNS, and fix common problems afterwards.</p>
+    <p class="cx-meta">Published 1 January 2027 · 3 min read · Crapplet Cloud Team</p>
+  </header>
+  <div class="cx-prose">
+<p>Moving a WordPress site sounds scary, but with the right order of steps your visitors won't notice a thing. The key idea: <strong>set up and test the site on the new host first, and only then switch your domain over.</strong></p>
+<div class="callout callout-tip"><strong>Tip:</strong> With our WordPress hosting, migration is free and handled by our team. If you'd rather not do it yourself, just <a href="/kb/open-support-ticket.html">open a ticket</a> after ordering.</div>
+<h2 id="1-take-a-full-backup">1. Take a full backup</h2>
+<p>Before touching anything, back up the old site — both the <strong>files</strong> (especially <code>wp-content</code>) and the <strong>database</strong>. Download the backup to your computer. This is your safety net.</p>
+<h2 id="2-choose-a-method">2. Choose a method</h2>
+<p><strong>Option A — a migration plugin (easiest).</strong> Plugins such as <em>All-in-One WP Migration</em>, <em>Duplicator</em> or <em>Migrate Guru</em> package your site and unpack it on the new host. Check the plugin's size limits for large sites.</p>
+<p><strong>Option B — manual.</strong> Copy the files over FTP/SFTP or cPanel File Manager, export the database from phpMyAdmin (or <code>mysqldump</code>), import it on the new host, and update <code>wp-config.php</code> with the new database name, user and password.</p>
+<h2 id="3-set-up-the-new-host">3. Set up the new host</h2>
+<ol><li>In the new cPanel, create a <strong>database and user</strong> (MySQL Database Wizard) — not needed if your plugin creates it.</li><li>Install a fresh WordPress if your plugin requires one.</li><li>Import your site with the plugin, or upload files and import the database.</li></ol>
+<h2 id="4-test-before-switching-dns">4. Test before switching DNS</h2>
+<p>Your domain still points to the old host, so preview the new copy by editing the <strong>hosts file</strong> on your own computer:</p>
+<pre data-lang="text"><code>203.0.113.10   example.com www.example.com</code></pre>
+<p>(Use the new server's IP. The file is <code>C:\Windows\System32\drivers\etc\hosts</code> on Windows, <code>/etc/hosts</code> on Mac/Linux.)</p>
+<p>Now browse your site — only your computer sees the new host. Check pages, images, forms, logins, the checkout, and the admin area. Remove the line when you're done.</p>
+<h2 id="5-lower-the-ttl-and-switch">5. Lower the TTL and switch</h2>
+<p>A day before, lower the TTL of your domain's DNS records (for example to 300 seconds) so the change spreads faster. Then <a href="/kb/point-domain-nameservers.html">point your domain to the new hosting</a>.</p>
+<div class="callout callout-warn"><strong>Warning:</strong> Don't make changes on the old site after you've copied it (new posts, orders, comments) — they won't be on the new host. For shops, pick a quiet time or briefly pause orders.</div>
+<h2 id="6-after-the-switch">6. After the switch</h2>
+<ul><li><strong>Turn on SSL</strong> on the new host (cPanel → SSL/TLS Status → Run AutoSSL) once DNS has updated.</li><li><strong>Re-save permalinks</strong> (Settings → Permalinks → Save) to fix any 404s.</li><li><strong>Check email</strong> — if your mail was hosted on the old server, recreate the accounts and update MX records.</li><li><strong>Clear caches</strong> — plugin cache, CDN and browser.</li><li>Keep the old hosting for a week before cancelling, just in case.</li></ul>
+<h2 id="common-problems">Common problems</h2>
+<div class="table-wrap"><table><thead><tr><th>Problem</th><th>Fix</th></tr></thead><tbody><tr><td>&quot;Error establishing a database connection&quot;</td><td>Check DB name, user, password and host in <code>wp-config.php</code>.</td></tr><tr><td>Images missing or pointing to old URLs</td><td>Use a search-replace tool (e.g. <em>Better Search Replace</em>) for old URLs.</td></tr><tr><td>Mixed content warnings after SSL</td><td>Replace <code>http://</code> with <code>https://</code> in the database.</td></tr><tr><td>White screen</td><td>Rename the <code>plugins</code> folder to find a faulty plugin; check PHP version.</td></tr></tbody></table></div>
+  </div>
+  
+</article>
+<aside class="cx-side">
+  <nav class="cx-toc" aria-label="On this page"><strong>On this page</strong><a href="#1-take-a-full-backup">1. Take a full backup</a><a href="#2-choose-a-method">2. Choose a method</a><a href="#3-set-up-the-new-host">3. Set up the new host</a><a href="#4-test-before-switching-dns">4. Test before switching DNS</a><a href="#5-lower-the-ttl-and-switch">5. Lower the TTL and switch</a><a href="#6-after-the-switch">6. After the switch</a><a href="#common-problems">Common problems</a></nav>
+  <aside class="cx-cta"><strong>WordPress Hosting</strong><p>Hosting tuned for WordPress, with free migration.</p><a class="cx-btn" href="/wordpress-hosting.html">See WordPress plans →</a></aside>
+</aside>
+</div>
+<section class="cx-related"><h2>Keep reading</h2><div class="cx-grid"><a class="cx-card" href="/blog/choose-domain-name.html"><span class="cx-pill">Domains &amp; websites</span><h3>How to choose a domain name for your business</h3><p>Practical tips for picking a memorable, brandable domain name — .in vs .com vs .co.in, length, keywords, trademarks — and what to do once you've registered it.</p><span class="cx-meta">3 min read</span></a><a class="cx-card" href="/blog/wordpress-vs-shared-hosting.html"><span class="cx-pill">Domains &amp; websites</span><h3>WordPress hosting vs shared hosting: what's the difference?</h3><p>How WordPress hosting differs from regular cPanel shared hosting, which features actually matter for a WordPress site, and how to choose.</p><span class="cx-meta">3 min read</span></a><a class="cx-card" href="/blog/secure-new-linux-vps.html"><span class="cx-pill">Server guides</span><h3>10 things to do after buying a Linux VPS</h3><p>A step-by-step checklist to secure and set up a new Ubuntu or Debian VPS — updates, a sudo user, SSH keys, firewall, Fail2ban, automatic updates and backups.</p><span class="cx-meta">3 min read</span></a></div></section>
+</div>
+</main>
+<footer class="cfoot">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="cf-cloud" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" d="M17.5 19a4.5 4.5 0 1 0-1.4-8.8A6 6 0 0 0 4.3 12 3.5 3.5 0 0 0 6.5 19Z"/></symbol>
+<symbol id="cf-win" viewBox="0 0 24 24"><path fill="currentColor" d="M3 5.5 10.5 4.5v7H3zm8.5-1.1L21 3v8.5h-9.5zM3 12.5h7.5v7L3 18.5zm8.5 0H21V21l-9.5-1.4z"/></symbol>
+<symbol id="cf-server" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h.01M7 17.5h.01"/></g></symbol>
+<symbol id="cf-gpu" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></g></symbol>
+<symbol id="cf-rack" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M8 6h8M8 10h8M8 14h8M8 18h3"/></g></symbol>
+<symbol id="cf-globe" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/></g></symbol>
+<symbol id="cf-phone" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2Z"/></symbol>
+<symbol id="cf-mail" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></g></symbol>
+<symbol id="cf-pin" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-6.2-7-12a7 7 0 1 1 14 0c0 5.8-7 12-7 12Z"/><circle cx="12" cy="9" r="2.5"/></g></symbol>
+<symbol id="cf-wa" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.3 13.9c-.2.6-1.3 1.2-1.8 1.2s-1 .3-3.4-.7a11.6 11.6 0 0 1-4.5-4c-.4-.6-1-1.7-1-3.1s.7-2.1 1-2.4c.3-.3.6-.3.8-.3h.6c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .6l-.4.6-.4.4c-.1.2-.3.3-.1.6a8.6 8.6 0 0 0 4.2 3.6c.3.1.5.1.6-.1l.9-1c.2-.3.4-.2.6-.1l2 1c.3.1.5.2.5.3s.1.6-.1 1.2Z"/></symbol>
+</defs></svg>
+  <img class="cf-bg" src="/img/footer-bg.webp" alt="" loading="lazy" decoding="async">
+  <div class="cf-ov"></div>
+  <div class="cf-in">
+    <div class="cf-hero">
+      <h2>Your website, app or trading setup — online in minutes</h2>
+      <p>VPS · Dedicated · GPU · Colocation · Web hosting · Domains</p>
+      <div class="cf-btns"><a class="cf-b1" href="/linux-vps-hosting.html">Order now</a><a class="cf-b2" href="https://wa.me/919039573607" target="_blank" rel="noopener"><svg class="cf-ico" aria-hidden="true"><use href="#cf-wa"/></svg>WhatsApp us</a></div>
+    </div>
+    <div class="cf-svcs">
+      <a class="cf-svc" href="/linux-vps-hosting.html"><span class="cf-i"><svg class="cf-ico" aria-hidden="true"><use href="#cf-cloud"/></svg></span><b>Linux VPS</b><small>from ₹399/mo</small></a>
+      <a class="cf-svc" href="/windows-vps-hosting.html"><span class="cf-i"><svg class="cf-ico" aria-hidden="true"><use href="#cf-win"/></svg></span><b>Windows VPS</b><small>RDP ready</small></a>
+      <a class="cf-svc" href="/dedicated-hosting.html"><span class="cf-i"><svg class="cf-ico" aria-hidden="true"><use href="#cf-server"/></svg></span><b>Dedicated</b><small>Bare-metal servers</small></a>
+      <a class="cf-svc" href="/gpu-server.html"><span class="cf-i"><svg class="cf-ico" aria-hidden="true"><use href="#cf-gpu"/></svg></span><b>GPU Servers</b><small>AI &amp; rendering</small></a>
+      <a class="cf-svc" href="/colocation.html"><span class="cf-i"><svg class="cf-ico" aria-hidden="true"><use href="#cf-rack"/></svg></span><b>Colocation</b><small>Noida data centre</small></a>
+      <a class="cf-svc" href="/shared-hosting.html"><span class="cf-i"><svg class="cf-ico" aria-hidden="true"><use href="#cf-globe"/></svg></span><b>Web Hosting</b><small>+ Domains</small></a>
+    </div>
+    <div class="cf-grid">
+      <div class="cf-brand"><a class="cf-logo" href="/"><img src="/img/crapplet-logo.webp" alt="Crapplet Cloud" loading="lazy" decoding="async"></a>
+        <p class="cf-about">Crapplet Infotech Pvt. Ltd. — hosting built and supported in India, from our own racks in Noida.</p>
+        <div class="cf-soc"><a href="https://wa.me/919039573607" target="_blank" rel="noopener" aria-label="WhatsApp"><svg class="cf-ico" aria-hidden="true"><use href="#cf-wa"/></svg></a><a href="tel:+919039573607" aria-label="Call us"><svg class="cf-ico" aria-hidden="true"><use href="#cf-phone"/></svg></a><a href="mailto:info@crapplet.in" aria-label="Email us"><svg class="cf-ico" aria-hidden="true"><use href="#cf-mail"/></svg></a></div>
+      </div>
+      <div><h3>Hosting</h3><nav><a href="/shared-hosting.html">Shared Hosting</a><a href="/wordpress-hosting.html">WordPress Hosting</a><a href="/linux-vps-hosting.html">Linux VPS</a><a href="/windows-vps-hosting.html">Windows VPS</a><a href="/forex-vps-hosting.html">Forex VPS</a><a href="/dedicated-hosting.html">Dedicated Servers</a></nav></div>
+      <div><h3>Company</h3><nav><a href="/">About Us</a><a href="/contact.html">Contact</a><a href="/reseller-hosting.html">Reseller Hosting</a><a href="/domain.html">Domains</a><a href="/ddos-protection.html">DDoS Protection</a></nav></div>
+      <div><h3>Support</h3><nav><a href="/clientarea/index.php?rp=/login">Client Area</a><a href="/terms-and-conditions.html">Terms &amp; Conditions</a><a href="/privacy-and-policy.html">Privacy Policy</a><a href="/refund-policy.html">Refund Policy</a></nav></div>
+      <div class="cf-contact"><h3>Get in touch</h3>
+        <a class="cf-ct" href="tel:+919039573607"><svg class="cf-ico" aria-hidden="true"><use href="#cf-phone"/></svg>+91 90395 73607</a>
+        <a class="cf-ct" href="mailto:info@crapplet.in"><svg class="cf-ico" aria-hidden="true"><use href="#cf-mail"/></svg>info@crapplet.in</a>
+        <div class="cf-ct"><svg class="cf-ico" aria-hidden="true"><use href="#cf-pin"/></svg>City Center, Gwalior, Madhya Pradesh 474011</div>
+      </div>
+    </div>
+    <div class="cf-bottom"><span>© 2026 Crapplet Infotech Pvt. Ltd. · GSTIN 23AAHCC8426G1ZR</span><span class="cf-pay"><img src="/Payment1.png" alt="UPI, Paytm, GPay and more" loading="lazy" decoding="async"><img src="/Payment2.png" alt="PayPal, Visa, Mastercard" loading="lazy" decoding="async"></span></div>
+  </div>
+</footer>
+<script src="/header.js"></script>
+<script src="/currency.js"></script>
+<script src="/whatsapp.js" defer></script>
+<script src="/tracking.js?v=2" defer></script>
+</body>
+</html>

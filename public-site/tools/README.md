@@ -23,3 +23,9 @@ New page: copy an existing page's `<head>`, then run `npm run build-css`.
 
 The footer is shared by every page. Edit `tools/footer.html` (markup) or `tools/footer.css` (styles), then run
 `node tools/sync-footer.mjs` to copy it into all pages.
+
+## Blog and Help Center
+
+Articles are Markdown files in `tools/content/blog/` and `tools/content/kb/` (see the header of
+`tools/build-content.mjs` for the front-matter fields). After adding or editing one, run
+`node tools/build-content.mjs` — it rebuilds `/blog/`, `/kb/`, the help-center search index and the sitemap entries.
