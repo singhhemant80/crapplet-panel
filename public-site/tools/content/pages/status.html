@@ -1,0 +1,55 @@
+<!-- {"title":"Service Status","crumb":"Service status","description":"Live status of Crapplet Cloud — website, client area, billing and server setup — plus maintenance notices.","url":"/status.html"} -->
+<style>
+.st-banner{display:flex;align-items:center;gap:14px;background:#fff;border:1px solid #ece6fb;border-radius:20px;padding:22px 24px;margin:26px 0 18px;font-size:19px;font-weight:800;color:#150b33}
+.st-dot{width:14px;height:14px;border-radius:50%;background:#a3a3a3;flex:none;box-shadow:0 0 0 6px rgba(163,163,163,.18)}
+.st-ok .st-dot{background:#16a34a;box-shadow:0 0 0 6px rgba(22,163,74,.16)}
+.st-bad .st-dot{background:#dc2626;box-shadow:0 0 0 6px rgba(220,38,38,.16)}
+.st-list{background:#fff;border:1px solid #ece6fb;border-radius:20px;overflow:hidden}
+.st-row{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:16px 22px;border-top:1px solid #f1ecfc;font-size:15.5px;color:#2d2944}
+.st-row:first-child{border-top:0}
+.st-badge{font-size:13px;font-weight:800;border-radius:999px;padding:5px 12px;background:#f1f1f1;color:#555;white-space:nowrap}
+.st-badge.ok{background:#e9fbef;color:#15803d}
+.st-badge.bad{background:#fdecec;color:#b91c1c}
+.st-meta{font-size:13px;color:#8d87a8;margin:10px 2px 0}
+.st-notices h2{font-size:22px;margin:34px 0 12px;color:#150b33}
+.st-notice{background:#fff;border:1px solid #ece6fb;border-radius:18px;padding:18px 20px;margin-bottom:12px}
+.st-notice b{display:block;color:#150b33;font-size:16px}
+.st-notice time{display:block;font-size:12.5px;color:#8d87a8;margin:3px 0 8px}
+.st-notice p{margin:0;color:#4b4466;font-size:14.5px;line-height:1.6}
+</style>
+<section class="cx-hero"><div class="cx-wrap">
+  {{crumbs}}
+  <h1>Service status</h1>
+  <p>Live checks of the Crapplet platform. This page refreshes itself every minute.</p>
+</div></section>
+<div class="cx-wrap" style="max-width:900px">
+  <div id="st-banner" class="st-banner"><span class="st-dot"></span><span id="st-head">Checking our systems…</span></div>
+  <div class="st-list" id="st-list">
+    <div class="st-row"><span>Website</span><span class="st-badge ok">Operational</span></div>
+    <div class="st-row"><span>Client area &amp; billing</span><span class="st-badge" data-c="panel">Checking…</span></div>
+    <div class="st-row"><span>Server setup &amp; automation</span><span class="st-badge" data-c="automation">Checking…</span></div>
+  </div>
+  <p class="st-meta" id="st-meta"></p>
+  <section class="st-notices" id="st-notices" hidden><h2>Recent notices</h2><div id="st-nlist"></div></section>
+  <div class="cx-help"><div><strong>Is your own service down?</strong><p>If everything here is green but your VPS, website or email isn't working, check your service in the client area or contact us — we're here 24/7.</p></div><div class="cx-help-btns"><a class="cx-btn" href="/client/tickets/new">Open a ticket</a><a class="cx-btn cx-btn-ghost" href="https://wa.me/919039573607" target="_blank" rel="noopener">WhatsApp us</a><a class="cx-btn cx-btn-ghost" href="/kb/vps-power-controls.html">VPS not responding?</a></div></div>
+</div>
+<script>(function(){
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function set(ok,text){var b=document.getElementById('st-banner');b.classList.remove('st-ok','st-bad');b.classList.add(ok?'st-ok':'st-bad');document.getElementById('st-head').textContent=text}
+function badge(key,status){var el=document.querySelector('[data-c="'+key+'"]');if(!el)return;var ok=status==='operational';el.className='st-badge '+(ok?'ok':'bad');el.textContent=ok?'Operational':'Disrupted'}
+function check(){
+  fetch('/api/public/status',{cache:'no-store',headers:{accept:'application/json'}}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()}).then(function(j){
+    var all=true;(j.components||[]).forEach(function(c){badge(c.key,c.status);if(c.status!=='operational')all=false});
+    set(all,all?'All systems operational':'Some systems are having problems — our team is on it');
+    document.getElementById('st-meta').textContent='Last checked '+new Date(j.checkedAt||Date.now()).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'});
+    var n=j.notices||[],box=document.getElementById('st-notices');
+    box.hidden=!n.length;
+    document.getElementById('st-nlist').innerHTML=n.map(function(x){return'<div class="st-notice"><b>'+esc(x.title)+'</b><time>'+new Date(x.at).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'})+'</time><p>'+esc(x.body)+'</p></div>'}).join('');
+  }).catch(function(){
+    badge('panel','down');badge('automation','down');
+    set(false,'We can\u2019t reach the client area right now — please try again in a minute, or contact us on WhatsApp');
+    document.getElementById('st-meta').textContent='Last checked '+new Date().toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'});
+  });
+}
+check();setInterval(check,60000);
+})();</script>

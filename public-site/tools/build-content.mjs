@@ -294,6 +294,18 @@ for (const a of blog) fs.writeFileSync(path.join(SITE, "blog", `${a.slug}.html`)
 for (const a of kb) fs.writeFileSync(path.join(SITE, "kb", `${a.slug}.html`), articlePage(a, kb, "kb"));
 fs.writeFileSync(path.join(SITE, "blog/index.html"), blogIndex(blog));
 fs.writeFileSync(path.join(SITE, "kb/index.html"), kbIndex(kb));
+// standalone pages (compare, status…): tools/content/pages/*.html, first line `<!-- {"title":…,"description":…,"url":"/x.html"} -->`
+const pagesDir = path.join(SITE, "tools/content/pages");
+const standalone = fs.existsSync(pagesDir) ? fs.readdirSync(pagesDir).filter((f) => f.endsWith(".html")) : [];
+for (const f of standalone) {
+  const raw = fs.readFileSync(path.join(pagesDir, f), "utf8");
+  const m = raw.match(/^<!--\s*(\{[\s\S]*?\})\s*-->\n?/);
+  if (!m) throw new Error(`pages/${f}: missing meta comment`);
+  const meta = JSON.parse(m[1]);
+  const trail = [["Home", "/"], [meta.crumb || meta.title, meta.url]];
+  const body = raw.slice(m[0].length).replace("{{crumbs}}", crumbs(trail));
+  fs.writeFileSync(path.join(SITE, meta.url.replace(/^\//, "")), page({ title: meta.title, description: meta.description, url: meta.url, jsonld: [{ "@type": "WebPage", name: meta.title, url: ORIGIN + meta.url }, crumbLd(trail)], body, extraHead: meta.noindex ? '<meta name="robots" content="noindex"/>' : "" }));
+}
 const search = [...kb.map((a) => ({ u: `/kb/${a.slug}.html`, t: a.title, d: a.description, c: `Help · ${a.category}`, x: a.text.slice(0, 600) })), ...blog.map((a) => ({ u: `/blog/${a.slug}.html`, t: a.title, d: a.description, c: `Blog · ${a.category}`, x: "" }))];
 fs.writeFileSync(path.join(SITE, "kb/search.json"), JSON.stringify(search));
 
@@ -304,4 +316,4 @@ const entries = [["/blog/", blog[0]?.date], ["/kb/", kb[0]?.date], ...blog.map((
   .map(([u, d]) => `  <url>\n    <loc>${ORIGIN}${u}</loc>\n    <lastmod>${d || new Date().toISOString().slice(0, 10)}</lastmod>\n  </url>`).join("\n");
 sm = sm.replace(/\s*<\/urlset>/, `\n${entries}\n</urlset>`);
 fs.writeFileSync(smPath, sm);
-console.log(`blog: ${blog.length} articles · help center: ${kb.length} guides`);
+console.log(`blog: ${blog.length} articles · help center: ${kb.length} guides · pages: ${standalone.length}`);

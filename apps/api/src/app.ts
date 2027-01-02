@@ -28,6 +28,7 @@ import { adminWhatsapp, clientWhatsapp } from "./modules/whatsapp/routes";
 import { adminBackups, publicRestore } from "./modules/backup/routes";
 import { adminCampaigns, publicCampaigns } from "./modules/campaigns/routes";
 import { adminLatency, publicLatency } from "./modules/latency/routes";
+import { publicStatus } from "./modules/status/routes";
 import { adminInvoices } from "./modules/admin/invoices";
 import { adminReminders } from "./modules/admin/reminders";
 import { adminKyc, clientKyc } from "./modules/kyc/routes";
@@ -68,6 +69,7 @@ export function createApp() {
   api.use("/auth", authRouter, reauthRouter);
   api.use("/catalog", catalogRouter);
   api.use(publicLatency);
+  api.use(publicStatus);
   api.use(publicRestore);
   api.use(publicCampaigns);
   api.use("/client", clientRouter, clientWhatsapp, clientKyc, clientColo);

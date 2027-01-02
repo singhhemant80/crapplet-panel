@@ -66,13 +66,17 @@
       ['DDoS Protection', 'Always-on protection for your services', '/ddos-protection.html', 'security', 'ddos attack firewall protection'],
       ['Domain Names', 'Register and transfer domains', '/domain.html', 'language', 'domain register transfer dns'],
       ['Contact & Support', 'Talk to our team, 24/7', '/contact.html', 'headset_mic', 'support help contact sales ticket'],
+      ['Help Center', 'Step-by-step guides for your services', '/kb/', 'help', 'help knowledgebase kb guide how to faq docs'],
+      ['Blog', 'VPS, server and hosting guides', '/blog/', 'article', 'blog articles guides news'],
+      ['Compare plans', 'Crapplet vs other hosting providers', '/compare.html', 'compare_arrows', 'compare comparison vs versus price'],
+      ['Service status', 'Live status of our platform', '/status.html', 'monitor_heart', 'status uptime down outage incident'],
       ['Terms & Conditions', 'Terms of service', '/terms-and-conditions.html', 'gavel', 'terms legal tos'],
       ['Privacy Policy', 'How we handle your data', '/privacy-and-policy.html', 'policy', 'privacy legal gdpr'],
       ['Refund Policy', 'Refunds and cancellations', '/refund-policy.html', 'currency_exchange', 'refund cancel money back']
     ];
     var input = hdr.querySelector('.chdr-search input');
     var box = hdr.querySelector('.chdr-results');
-    var sel = 0, current = [];
+    var sel = 0, current = [], ARTICLES = null, loadingArticles = false;
     function esc(s) { return s.replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
     function closeResults() { if (box) box.classList.remove('open'); }
     live.closeResults = closeResults;
@@ -85,6 +89,16 @@
         var hay = (p[0] + ' ' + p[1] + ' ' + p[4]).toLowerCase();
         return words.every(function (w) { return hay.indexOf(w) !== -1; });
       }).slice(0, 7);
+      /* help-center guides and blog articles (loaded once, on first search) */
+      if (ARTICLES && current.length < 7) {
+        current = current.concat(ARTICLES.filter(function (a) {
+          var hay = (a.t + ' ' + a.d).toLowerCase();
+          return words.every(function (w) { return hay.indexOf(w) !== -1; });
+        }).slice(0, 7 - current.length).map(function (a) { return [a.t, a.c, a.u, a.u.indexOf('/kb/') === 0 ? 'help' : 'article', '']; }));
+      } else if (!ARTICLES && !loadingArticles) {
+        loadingArticles = true;
+        fetch('/kb/search.json').then(function (r) { return r.json(); }).then(function (j) { ARTICLES = j; if (input.value.trim()) render(input.value); }).catch(function () {});
+      }
       sel = 0;
       box.innerHTML = current.length ? current.map(function (p, i) {
         return '<a class="chdr-res' + (i === 0 ? ' active' : '') + '" href="' + p[2] + '"><span class="ms">' + p[3] + '</span><span><b>' + esc(p[0]) + '</b><small>' + esc(p[1]) + '</small></span></a>';
